@@ -10,11 +10,12 @@
     "start": "node dist/server.js",
     "lint": "tsc -p tsconfig.json --noEmit",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint:scripts": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/validate-powershell-syntax.ps1",
     "stdio": "tsx src/stdio.ts",
     "start:stdio": "node dist/stdio.js",
     "mcp:install": "node scripts/manage-mcp.js install",
     "mcp:uninstall": "node scripts/manage-mcp.js uninstall",
-    "mcp:sync": "node scripts/populate-gemini-mcp.js",
+    "mcp:sync": "node scripts/sync-mcp-clients.js",
     "chatgpt:register": "powershell -ExecutionPolicy Bypass -File scripts/register-chatgpt-client.ps1",
     "workspace": "tsx src/workspace-cli.ts"
   },
@@ -31,10 +32,9 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/sdk": "^1.31.0",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
-    "fast-glob": "^3.3.3",
     "minimatch": "^10.2.5",
     "typescript": "^6.0.3",
     "zod": "^4.4.3"
