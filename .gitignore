@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.ai-bridge/
+.env
+.gstack/
+.cursor/
+.antigravitycli/
+.codegraph/
+HANDOFF.md
+*.scratch.txt
