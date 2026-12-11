@@ -35,7 +35,7 @@
     "@modelcontextprotocol/sdk": "^1.31.0",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
-    "minimatch": "^10.2.5",
+    "minimatch": "^11.0.10",
     "typescript": "^6.0.3",
     "zod": "^4.4.3"
   },
