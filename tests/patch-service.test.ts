@@ -397,3 +397,98 @@ test('rollback refuses a recreated deletion and unverified legacy snapshots', as
   await assert.rejects(patches.rollbackOperation(id), /no verified post-edit state/);
   assert.equal(await fs.readFile(file, 'utf8'), 'replacement\n');
 });
+
+test('applyUnifiedDiff accepts a terminal LF on a mid-file hunk and keeps explicit blank context', async (t) => {
+  const root = await createRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, 'src', 'terminator.ts');
+  const before = 'alpha\n\nbeta\ngamma\nstill here\n';
+  await fs.writeFile(file, before, 'utf8');
+  const diff = [
+    '--- a/src/terminator.ts',
+    '+++ b/src/terminator.ts',
+    '@@ -1,4 +1,4 @@',
+    ' alpha', ' ', '-beta', '+updated', ' gamma', '',
+  ].join('\n');
+  const patches = service(root);
+  const result = await patches.applyUnifiedDiff(diff);
+  assert.equal(await fs.readFile(file, 'utf8'), 'alpha\n\nupdated\ngamma\nstill here\n');
+  await patches.rollbackOperation(rollbackId(result));
+  assert.equal(await fs.readFile(file, 'utf8'), before);
+});
+
+test('a newline-terminated stale hunk is still rejected without modifying the file', async (t) => {
+  const root = await createRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, 'src', 'terminator.ts');
+  const before = 'alpha\nnewer beta\ngamma\nstill here\n';
+  await fs.writeFile(file, before, 'utf8');
+  const diff = [
+    '--- a/src/terminator.ts',
+    '+++ b/src/terminator.ts',
+    '@@ -1,3 +1,3 @@',
+    ' alpha', '-beta', '+updated', ' gamma', '',
+  ].join('\n');
+  await assert.rejects(() => service(root).applyUnifiedDiff(diff), /context mismatch/i);
+  assert.equal(await fs.readFile(file, 'utf8'), before);
+});
+
+test('applyUnifiedDiff does not mistake deleted SQL comments for file headers', async (t) => {
+  const root = await createRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, 'src', 'comments.sql');
+  await fs.writeFile(file, 'select 1;\n-- old comment\nselect 2;\n', 'utf8');
+  const diff = [
+    '--- a/src/comments.sql', '+++ b/src/comments.sql', '@@ -1,3 +1,3 @@',
+    ' select 1;', '--- old comment', '+-- new comment', ' select 2;', '',
+  ].join('\n');
+  await service(root).applyUnifiedDiff(diff);
+  assert.equal(await fs.readFile(file, 'utf8'), 'select 1;\n-- new comment\nselect 2;\n');
+});
+
+test('paired header-like content followed by a second hunk stays in the first hunk', async (t) => {
+  const root = await createRepo();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, 'src', 'markers.txt');
+  await fs.writeFile(file, 'head\n-- old marker\nunchanged\nlater\ntail\n');
+  const diff = [
+    '--- a/src/markers.txt', '+++ b/src/markers.txt',
+    '@@ -1,2 +1,2 @@', ' head', '--- old marker', '+++ new marker',
+    '@@ -4,2 +4,2 @@', '-later', '+after', ' tail', '',
+  ].join('\n');
+  await service(root).applyUnifiedDiff(diff);
+  assert.equal(await fs.readFile(file, 'utf8'), 'head\n++ new marker\nunchanged\nafter\ntail\n');
+});
+
+test('Git new-file and empty-file additions write the final LF and roll back exactly', async () => {
+  const root = await createRepo();
+  const patches = service(root);
+  await fs.writeFile(path.join(root, 'src/empty.txt'), '');
+  for (const [oldPath, target] of [['/dev/null', 'src/new.txt'], ['a/src/empty.txt', 'src/empty.txt']]) {
+    const diff = [`--- ${oldPath}`, `+++ b/${target}`, '@@ -0,0 +1,2 @@', '+first', '+second', ''].join('\n');
+    const id = rollbackId(await patches.applyUnifiedDiff(diff));
+    assert.equal(await fs.readFile(path.join(root, target), 'utf8'), 'first\nsecond\n');
+    await patches.rollbackOperation(id);
+    if (oldPath === '/dev/null') {
+      await assert.rejects(fs.access(path.join(root, target)), { code: 'ENOENT' });
+    } else {
+      assert.equal(await fs.readFile(path.join(root, target), 'utf8'), '');
+    }
+  }
+});
+
+test('patches with explicit EOF markers or mixed source endings reject without writes', async () => {
+  const root = await createRepo();
+  const patches = service(root);
+  const file = path.join(root, 'src/original.txt');
+  const diff = ['--- a/src/original.txt', '+++ b/src/original.txt', '@@ -1 +1 @@', '-content', '+content', '\\ No newline at end of file', ''].join('\n');
+  await fs.writeFile(file, 'content\n');
+  await assert.rejects(patches.applyUnifiedDiff(diff), /explicit no-newline markers are not supported/);
+  assert.equal(await fs.readFile(file, 'utf8'), 'content\n');
+
+  const mixed = 'first\r\ncontent\nlast\n';
+  await fs.writeFile(file, mixed);
+  const mixedDiff = ['--- a/src/original.txt', '+++ b/src/original.txt', '@@ -2 +2 @@', '-content', '+changed', ''].join('\n');
+  await assert.rejects(patches.applyUnifiedDiff(mixedDiff), /cannot preserve mixed/);
+  assert.equal(await fs.readFile(file, 'utf8'), mixed);
+});

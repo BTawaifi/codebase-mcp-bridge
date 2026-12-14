@@ -1,0 +1,104 @@
+{
+  "bridge_dist_js_sha256": "85f655eddaf72b6e90baec160e52e51e9b92a605772c5661c6b0185466415481",
+  "bridge_only_pass": [],
+  "bridge_passed": 3,
+  "local_only_pass": [],
+  "local_passed": 3,
+  "mode": "actual_subagents",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "receipts": [
+    {
+      "arm": "bridge",
+      "checks": {
+        "exact_changes": true,
+        "file_set": true,
+        "recorded_access": true
+      },
+      "pass": true,
+      "response_utf8_bytes": 4307,
+      "submitted": true,
+      "task": "late-correction-heldout",
+      "tool_calls": 13,
+      "tool_errors": 0
+    },
+    {
+      "arm": "bridge",
+      "checks": {
+        "answer": true,
+        "exact_changes": true,
+        "file_set": true,
+        "recorded_access": true
+      },
+      "pass": true,
+      "response_utf8_bytes": 3289,
+      "submitted": true,
+      "task": "route-trace-heldout",
+      "tool_calls": 10,
+      "tool_errors": 0
+    },
+    {
+      "arm": "bridge",
+      "checks": {
+        "exact_changes": true,
+        "file_set": true,
+        "recorded_access": true
+      },
+      "pass": true,
+      "response_utf8_bytes": 4215,
+      "submitted": true,
+      "task": "selective-recovery-heldout",
+      "tool_calls": 9,
+      "tool_errors": 0
+    },
+    {
+      "arm": "shell",
+      "checks": {
+        "exact_changes": true,
+        "file_set": true,
+        "recorded_access": true
+      },
+      "pass": true,
+      "response_utf8_bytes": 4021,
+      "submitted": true,
+      "task": "late-correction-heldout",
+      "tool_calls": 13,
+      "tool_errors": 0
+    },
+    {
+      "arm": "shell",
+      "checks": {
+        "answer": true,
+        "exact_changes": true,
+        "file_set": true,
+        "recorded_access": true
+      },
+      "pass": true,
+      "response_utf8_bytes": 2931,
+      "submitted": true,
+      "task": "route-trace-heldout",
+      "tool_calls": 10,
+      "tool_errors": 0
+    },
+    {
+      "arm": "shell",
+      "checks": {
+        "exact_changes": true,
+        "file_set": true,
+        "recorded_access": true
+      },
+      "pass": true,
+      "response_utf8_bytes": 4006,
+      "submitted": true,
+      "task": "selective-recovery-heldout",
+      "tool_calls": 11,
+      "tool_errors": 0
+    }
+  ],
+  "seed": 43117,
+  "tasks": [
+    "late-correction-heldout",
+    "route-trace-heldout",
+    "selective-recovery-heldout"
+  ],
+  "tool_budget": 20
+}

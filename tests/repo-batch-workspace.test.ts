@@ -205,3 +205,38 @@ test('search supports matchPerLine to return exact matching lines or unique path
   assert.match(defaultPaths[0], /file1\.ts/);
   assert.match(defaultPaths[1], /file2\.ts/);
 });
+
+test('a request reader opens repeated ranges once and refreshes on the next request', async (t) => {
+  const root = await createRepo('bridge-range-snapshot-');
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, 'src', 'one.ts');
+  await fs.writeFile(file, 'alpha\r\n\r\ngamma\r\n', 'utf8');
+  const repo = new RepoService(root, new SecurityService(root));
+  const spy = t.mock.method(fs, 'readFile');
+  const first = repo.createRequestRangeReader();
+  assert.deepEqual(await Promise.all([
+    first({ path: 'src/one.ts', startLine: 1, endLine: 2 }),
+    first({ path: 'src/one.ts', startLine: 3, endLine: 20 }),
+    first({ path: 'src/one.ts', startLine: 8 }),
+  ]), ['1: alpha\n2: ', '3: gamma', '']);
+  assert.equal(spy.mock.callCount(), 1);
+  await fs.writeFile(file, 'new alpha\n', 'utf8');
+  assert.equal(await repo.createRequestRangeReader()({ path: 'src/one.ts', startLine: 1 }), '1: new alpha');
+  assert.equal(spy.mock.callCount(), 2);
+});
+
+test('mixed read modes cannot reuse redacted content to bypass strict checks', async (t) => {
+  const root = await createRepo('bridge-range-redaction-');
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const syntheticToken = 'sk-' + 'x'.repeat(24);
+  await fs.writeFile(path.join(root, 'src', 'fixture.ts'), `ordinary\n${syntheticToken}\n`, 'utf8');
+  const repo = new RepoService(root, new SecurityService(root));
+  const read = repo.createRequestRangeReader();
+  const [redacted, strict] = await Promise.allSettled([
+    read({ path: 'src/fixture.ts', startLine: 2, endLine: 2, redactSecrets: true }),
+    read({ path: 'src/fixture.ts', startLine: 1, endLine: 1 }),
+  ]);
+  assert.deepEqual(redacted, { status: 'fulfilled', value: '2: [redacted OpenAI-style API key]' });
+  assert.equal(strict.status, 'rejected');
+  if (strict.status === 'rejected') assert.match(String(strict.reason), /Secret-like content detected/);
+});

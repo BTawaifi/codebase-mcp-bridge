@@ -3,15 +3,17 @@
 [![CI on main](https://github.com/BTawaifi/codebase-mcp-bridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BTawaifi/codebase-mcp-bridge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Fast repo search. Reversible edits. No shell by default.**
+**Scoped repo tools for coding agents. No unrestricted shell by default.**
 
 Give coding agents a focused set of [MCP](https://modelcontextprotocol.io) tools to search a repository, make a patch, and run checks you approve. The bridge handles the repository boundaries, output limits, and rollback; your agent decides what to do next. No bundled prompts, required workflows, or model API key.
 
 [Quick start](#quick-start) · [Client setup](docs/clients.md) · [Tool reference](docs/reference.md) · [Reproduce the benchmarks](docs/evaluations.md)
 
-## Faster searches, fewer round trips
+## Smaller responses and batched searches
 
-Batch up to ten searches in a single call. Compatible literal queries share one fresh ripgrep scan per glob, including queries without a glob. Regex and context queries still work through their own path. No persistent search-result cache.
+Batch up to ten searches in a single call. Compatible literal queries share one fresh ripgrep scan per glob, including queries without a glob. Regex and context queries still work through their own path. Identical inputs in one batch share execution while keeping their original result slots and counting separately toward the output cap. There is no persistent search-result cache.
+
+If your client only needs the useful payload, opt into compact JSON with `compact: true`, file paths with `pathsOnly: true` on a file-discovery query, or plain text with `textOnly: true` on a single-file read. Existing clients keep the default JSON response. See the [request examples and limits](docs/reference.md#response-formats).
 
 | Six searches through local MCP | Median before → after | p95 before → after |
 | --- | ---: | ---: |
@@ -19,7 +21,7 @@ Batch up to ten searches in a single call. Compatible literal queries share one 
 | 3,000 files, no glob | **292 → 76 ms** | **327 → 87 ms** |
 | 3,000 files, mixed globs | 335 → 101 ms | 464 → 130 ms |
 
-These are local Windows measurements on generated fixtures, compared with the previous bridge build. Each workload used 24 interleaved A/B pairs and checked that the full result matched. Already-batched searches with a shared glob stayed around 33 ms on the 120-file fixture. This measures search, not model inference. See the [evaluation report](docs/evaluations.md) for controls, limitations, and the benchmark command.
+These are local Windows measurements on generated fixtures, compared with the previous bridge build. Each workload used 24 interleaved A/B pairs and checked that the full result matched. Already-batched searches with a shared glob stayed around 33 ms on the 120-file fixture. This compares two Bridge builds, not Bridge against direct local ripgrep, and does not measure model inference. See the [evaluation report](docs/evaluations.md) for controls, limitations, and the benchmark command.
 
 ## Guardrails that do real work
 
@@ -44,7 +46,14 @@ Typical small fix: `code.search` → `code.read` → `code.patch` → `validatio
 
 ## Evaluations
 
-See the [reproducible evaluation report](docs/evaluations.md) for the rollback before/after, local tool latency, and how to calculate model cost from recorded usage. Run the functional workflows with `npm run build && npm run eval`.
+Run the functional workflows with `npm run build && npm run eval`. The [evaluation report](docs/evaluations.md) covers rollback and local tool latency.
+
+The [paired agent evaluation](evals/agent-task/) and [recorded receipts](docs/eval-evidence/) use synthetic repositories, not production data:
+
+- **[Matched read replay](docs/eval-evidence/read-replay.json):** On the same 23 reads, plain text returned 3,377 bytes versus 5,373 for compact JSON (37% fewer). Its content matched direct local reads exactly.
+- **[Fresh agent pair with plain-text reads](docs/eval-evidence/paired-text-receipt.json):** Both arms passed all three held-out tasks. Bridge used 32 calls and returned 11,811 bytes; the direct local-tools arm used 34 calls and returned 10,958 bytes. The pair is small and agents chose different calls, so it does not isolate the effect of response formatting.
+
+These are decoded response bytes and tool-call counts, not measured model tokens, cost, end-to-end model latency, or evidence of adoption.
 
 ## Quick start
 

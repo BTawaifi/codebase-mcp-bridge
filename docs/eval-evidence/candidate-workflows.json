@@ -1,0 +1,46 @@
+{
+  "suite": "bridge-workflows-v1",
+  "runtime": "v24.24.0",
+  "platform": "linux",
+  "protocol": "stdio",
+  "cases": [
+    {
+      "id": "tool-inventory",
+      "pass": true,
+      "toolCalls": 0,
+      "detail": "16 tools advertised; six required workflow tools present"
+    },
+    {
+      "id": "batch-search-equivalence",
+      "pass": true,
+      "toolCalls": 4,
+      "detail": "Same two ordered hits and one miss: 1 batched call vs 3 individual calls"
+    },
+    {
+      "id": "line-range-read",
+      "pass": true,
+      "toolCalls": 1,
+      "detail": "Returned only the requested line"
+    },
+    {
+      "id": "validation-detects-defect-and-fix",
+      "pass": true,
+      "toolCalls": 3,
+      "detail": "Real project check failed before the fix and passed after it"
+    },
+    {
+      "id": "rollback-restores-exact-content",
+      "pass": true,
+      "toolCalls": 2,
+      "detail": "Restored the original file exactly"
+    },
+    {
+      "id": "rollback-preserves-newer-human-edit",
+      "pass": true,
+      "toolCalls": 2,
+      "detail": "Refused rollback and preserved the newer edit"
+    }
+  ],
+  "passed": 6,
+  "total": 6
+}

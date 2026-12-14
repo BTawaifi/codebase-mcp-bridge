@@ -63,6 +63,7 @@ const searchQuerySchema = z.union([z.object({
   query: z.string().min(1).describe("Repository-relative file glob, e.g. src/**/*.ts"),
   maxMatches: z.number().int().positive().max(200).optional(),
   offset: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
+  pathsOnly: z.boolean().optional().describe("Return paths instead of file metadata; discoveries and errors use the same policy and limits."),
 })]);
 const fileReadSchema = z.object({
     path: z.string().min(1),
@@ -189,14 +190,15 @@ export function createBridgeServer(startupServices: BridgeServices): McpServer {
   server.registerTool(
     "code.search",
     {
-      description: "Batch repository searches: default text mode supports literal/regex queries and context; files mode discovers paths by glob with offset pagination. Results and total output are bounded.",
+      description: "Batch literal/regex searches and file discovery. Set compact: true for the same JSON without formatting whitespace. Results and total output are bounded.",
       inputSchema: {
         workspaceId: workspaceIdSchema.optional(),
         queries: z.array(searchQuerySchema).min(1).max(10),
+        compact: z.boolean().optional(),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    (args) => audited("code.search", args, async ({ queries }, target) => {
+    (args) => audited("code.search", args, async ({ queries, compact }, target) => {
       async function searchOne(query: typeof queries[number]) {
         try {
           if (query.mode === "files") {
@@ -219,7 +221,16 @@ export function createBridgeServer(startupServices: BridgeServices): McpServer {
 
       const groups = new Map<string | undefined, number[]>();
       const jobs: number[][] = [];
+      const firstByQuery = new Map<string, number>();
+      const representatives: number[] = [];
       for (const [index, query] of queries.entries()) {
+        // Requests are parsed into schema-ordered objects. Only share exact queries,
+        // including glob, context, case/regex flags, pagination and result limit.
+        const key = JSON.stringify(query);
+        const existing = firstByQuery.get(key);
+        representatives[index] = existing ?? index;
+        if (existing !== undefined) continue;
+        firstByQuery.set(key, index);
         if (query.mode === "files" || query.contextLines || query.caseInsensitive || query.isRegex ||
             query.query.length > 128 || /[^ -~]/.test(query.query)) {
           jobs.push([index]);
@@ -258,7 +269,7 @@ export function createBridgeServer(startupServices: BridgeServices): McpServer {
       await mapWithConcurrency(fallback.flat(), SEARCH_CONCURRENCY, async (index) => {
         ordered[index] = await searchOne(queries[index]);
       });
-      const results = ordered;
+      const results = representatives.map((index) => ordered[index]);
       let remaining = MAX_SEARCH_BATCH_CHARS;
       let outputLimited = false;
       const boundedResults = results.map((result) => {
@@ -279,21 +290,44 @@ export function createBridgeServer(startupServices: BridgeServices): McpServer {
           ...(key === "files" ? { count: items.length, nextOffset: Number(entry.offset) + items.length } : {}),
         };
       });
-      return JSON.stringify({ results: boundedResults, ...(outputLimited ? { outputLimited: true } : {}) }, null, 2);
+      const output = boundedResults.map((result, queryIndex) => {
+        const query = queries[queryIndex];
+        const entry = result as Record<string, unknown>;
+        if (query.mode !== "files" || !query.pathsOnly || !Array.isArray(entry.files)) return entry;
+        // Project only after the usual checks and caps. Each path stays in its
+        // existing position, and any discovery warning stays attached by index.
+        if (!entry.files.every((row) => row && typeof row === "object" && typeof row.path === "string")) {
+          return entry;
+        }
+        const fileErrors = entry.files.flatMap((row, index) => typeof row.error === "string"
+          ? [{ index, path: row.path, error: row.error }] : []);
+        return { ...entry, files: entry.files.map((row) => row.path), ...(fileErrors.length ? { fileErrors } : {}) };
+      });
+      return JSON.stringify({ results: output, ...(outputLimited ? { outputLimited: true } : {}) }, null, compact ? 0 : 2);
     }),
   );
 
   server.registerTool(
     "code.read",
     {
-      description: "Read one or more repository files, optionally by 1-based line range and with secret-like content redacted.",
+      description: "Read repository files with optional 1-based line ranges and secret-like content redaction. Set compact: true for compact JSON, or textOnly: true for raw text from exactly one file.",
       inputSchema: {
         workspaceId: workspaceIdSchema.optional(),
         files: z.array(fileReadSchema).min(1).max(10),
+        compact: z.boolean().optional(),
+        textOnly: z.boolean().optional(),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    (args) => audited("code.read", args, async ({ files }, target) => {
+    (args) => audited("code.read", args, async ({ files, compact, textOnly }, target) => {
+      if (textOnly && files.length !== 1) {
+        throw new Error("textOnly requires exactly one file; use compact JSON for a batch.");
+      }
+      // Preserve the existing path for single reads and batches without repeated
+      // path/policy keys; those requests have no snapshot work to share.
+      const keyOf = (file: typeof files[number]) => (file.redactSecrets ? "r:" : "s:") + file.path;
+      const repeated = files.length > 1 && new Set(files.map(keyOf)).size < files.length;
+      const readRange = repeated ? target.repo.createRequestRangeReader() : undefined;
       const reads = await mapWithConcurrency(files, READ_CONCURRENCY, async (file) => {
         try {
           return {
@@ -301,9 +335,11 @@ export function createBridgeServer(startupServices: BridgeServices): McpServer {
             path: file.path,
             startLine: file.startLine,
             endLine: file.endLine,
-            content: file.redactSecrets
-              ? await target.repo.readFileRedacted(file.path, file.startLine, file.endLine)
-              : await target.repo.readFile(file.path, file.startLine, file.endLine),
+            content: readRange
+              ? await readRange(file)
+              : file.redactSecrets
+                ? await target.repo.readFileRedacted(file.path, file.startLine, file.endLine)
+                : await target.repo.readFile(file.path, file.startLine, file.endLine),
           };
         } catch (error) {
           return { status: "error", path: file.path, error: messageOf(error) };
@@ -326,10 +362,15 @@ export function createBridgeServer(startupServices: BridgeServices): McpServer {
         usedChars += read.content.length;
         return read;
       });
+      if (textOnly) {
+        const row = boundedReads[0];
+        if (row.status === "ok" && "content" in row && typeof row.content === "string") return row.content;
+        throw new Error(row.error ?? "Read did not return text.");
+      }
       return JSON.stringify({
         files: boundedReads,
         ...(outputLimited ? { outputLimited: true, maxOutputChars: MAX_READ_BATCH_CHARS } : {}),
-      }, null, 2);
+      }, null, compact ? 0 : 2);
     }),
   );
 

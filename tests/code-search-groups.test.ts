@@ -65,3 +65,29 @@ test("mixed search batches share by glob and preserve sibling errors and order",
   assert.equal(results[2].error, "invalid pattern");
   assert.equal(results[4].mode, "files");
 });
+
+test("identical regex searches run once, retain their slots, and expire after a call", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "bridge-duplicate-query-"));
+  const stateRoot = await fs.mkdtemp(path.join(os.tmpdir(), "bridge-duplicate-query-state-"));
+  t.after(async () => {
+    for (const dir of [root, stateRoot]) await fs.rm(dir, {recursive: true, force: true});
+  });
+  const workspaces = new WorkspaceService(stateRoot);
+  await workspaces.trustWorkspace({ id: "repo", path: root });
+  let calls = 0;
+  t.mock.method(RepoService.prototype, "searchStructured", async (query: string) => {
+    calls++;
+    return JSON.stringify({query, matches: [], truncated: false});
+  });
+  const server = createBridgeServer(createBridgeServices(root, workspaces));
+  const tool = registeredTool(server, "code.search");
+  const query = {query: "needle", isRegex: true, maxMatches: 2};
+  const queries = [query, {...query, maxMatches: 3}, {...query}, {...query, contextLines: 1}];
+  for (let turn=1; turn<=2; turn++) {
+    const response = await tool({workspaceId: "repo", queries}) as unknown as {content: Array<{text: string}>};
+    const {results} = JSON.parse(response.content[0].text);
+    assert.equal(results.length, 4);
+    assert.deepEqual(results[0], results[2]);
+    assert.equal(calls, turn * 3);
+  }
+});

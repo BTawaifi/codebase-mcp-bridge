@@ -44,7 +44,20 @@ test("credential-free stdio client can search, read, edit, validate and undo in 
       queries: [{ query: "fixture needle", glob: "note.txt" }],
     }));
     assert.equal(matches.results[0].matches[0].path, "note.txt");
-    assert.match(await call("code.read", { files: [{ path: "note.txt" }] }), /fixture needle/);
+    const files = [{ path: "note.txt" }];
+    const priorRead = JSON.parse(await call("code.read", { files }));
+    assert.equal(priorRead.files[0].content, original);
+    assert.deepEqual(JSON.parse(await call("code.read", { files, compact: true })), priorRead);
+    assert.equal(await call("code.read", { files, textOnly: true }), original);
+    const missing = await client.callTool({
+      name: "code.read", arguments: { files: [{ path: "missing.txt" }], textOnly: true },
+    });
+    assert.equal(missing.isError, true);
+    const discovery = JSON.parse(await call("code.search", {
+      queries: [{ mode: "files", query: "note.txt", pathsOnly: true }], compact: true,
+    }));
+    assert.deepEqual(discovery.results[0].files, ["note.txt"]);
+    assert.equal(discovery.results[0].nextOffset, null);
     const edit = await call("code.write", { path: "note.txt", content: "edited fixture\n" });
     const rollbackId = edit.match(/Rollback: ([a-f0-9-]+)/)?.[1];
     assert.ok(rollbackId);

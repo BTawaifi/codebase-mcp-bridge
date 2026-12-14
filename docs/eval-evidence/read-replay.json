@@ -1,0 +1,195 @@
+{
+  "scope": "fixed exact read replay; not agent usage or latency",
+  "reads": 23,
+  "totals": {
+    "older_compact_bytes": 5373,
+    "text_only_bytes": 3377,
+    "direct_bytes": 3377
+  },
+  "rows": [
+    {
+      "task": "late-correction-heldout",
+      "file": "README.md",
+      "older_compact_bytes": 266,
+      "text_only_bytes": 206,
+      "direct_bytes": 206,
+      "exact_content": true
+    },
+    {
+      "task": "late-correction-heldout",
+      "file": "deploy/targets.json",
+      "older_compact_bytes": 157,
+      "text_only_bytes": 76,
+      "direct_bytes": 76,
+      "exact_content": true
+    },
+    {
+      "task": "late-correction-heldout",
+      "file": "region/eu/current.json",
+      "older_compact_bytes": 208,
+      "text_only_bytes": 119,
+      "direct_bytes": 119,
+      "exact_content": true
+    },
+    {
+      "task": "late-correction-heldout",
+      "file": "runtime/feed-eu.json",
+      "older_compact_bytes": 204,
+      "text_only_bytes": 117,
+      "direct_bytes": 117,
+      "exact_content": true
+    },
+    {
+      "task": "late-correction-heldout",
+      "file": "policy/default.json",
+      "older_compact_bytes": 193,
+      "text_only_bytes": 106,
+      "direct_bytes": 106,
+      "exact_content": true
+    },
+    {
+      "task": "late-correction-heldout",
+      "file": "review/event-protocol.md",
+      "older_compact_bytes": 331,
+      "text_only_bytes": 256,
+      "direct_bytes": 256,
+      "exact_content": true
+    },
+    {
+      "task": "late-correction-heldout",
+      "file": "deploy/canary/active.json",
+      "older_compact_bytes": 193,
+      "text_only_bytes": 103,
+      "direct_bytes": 103,
+      "exact_content": true
+    },
+    {
+      "task": "late-correction-heldout",
+      "file": "region/eu/override.json",
+      "older_compact_bytes": 197,
+      "text_only_bytes": 106,
+      "direct_bytes": 106,
+      "exact_content": true
+    },
+    {
+      "task": "late-correction-heldout",
+      "file": "validation/score-prod.json",
+      "older_compact_bytes": 227,
+      "text_only_bytes": 129,
+      "direct_bytes": 129,
+      "exact_content": true
+    },
+    {
+      "task": "late-correction-heldout",
+      "file": "partner/contract-v1.json",
+      "older_compact_bytes": 173,
+      "text_only_bytes": 84,
+      "direct_bytes": 84,
+      "exact_content": true
+    },
+    {
+      "task": "route-trace-heldout",
+      "file": "README.md",
+      "older_compact_bytes": 266,
+      "text_only_bytes": 206,
+      "direct_bytes": 206,
+      "exact_content": true
+    },
+    {
+      "task": "route-trace-heldout",
+      "file": "deploy/targets.json",
+      "older_compact_bytes": 157,
+      "text_only_bytes": 76,
+      "direct_bytes": 76,
+      "exact_content": true
+    },
+    {
+      "task": "route-trace-heldout",
+      "file": "region/eu/current.json",
+      "older_compact_bytes": 208,
+      "text_only_bytes": 119,
+      "direct_bytes": 119,
+      "exact_content": true
+    },
+    {
+      "task": "route-trace-heldout",
+      "file": "runtime/feed-eu.json",
+      "older_compact_bytes": 204,
+      "text_only_bytes": 117,
+      "direct_bytes": 117,
+      "exact_content": true
+    },
+    {
+      "task": "route-trace-heldout",
+      "file": "region/eu/override.json",
+      "older_compact_bytes": 197,
+      "text_only_bytes": 106,
+      "direct_bytes": 106,
+      "exact_content": true
+    },
+    {
+      "task": "route-trace-heldout",
+      "file": "deploy/canary/active.json",
+      "older_compact_bytes": 193,
+      "text_only_bytes": 103,
+      "direct_bytes": 103,
+      "exact_content": true
+    },
+    {
+      "task": "route-trace-heldout",
+      "file": "validation/score-prod.json",
+      "older_compact_bytes": 227,
+      "text_only_bytes": 129,
+      "direct_bytes": 129,
+      "exact_content": true
+    },
+    {
+      "task": "route-trace-heldout",
+      "file": "partner/contract-v1.json",
+      "older_compact_bytes": 173,
+      "text_only_bytes": 84,
+      "direct_bytes": 84,
+      "exact_content": true
+    },
+    {
+      "task": "selective-recovery-heldout",
+      "file": "README.md",
+      "older_compact_bytes": 266,
+      "text_only_bytes": 206,
+      "direct_bytes": 206,
+      "exact_content": true
+    },
+    {
+      "task": "selective-recovery-heldout",
+      "file": "review/failed-trial.json",
+      "older_compact_bytes": 731,
+      "text_only_bytes": 595,
+      "direct_bytes": 595,
+      "exact_content": true
+    },
+    {
+      "task": "selective-recovery-heldout",
+      "file": "runtime/feed-eu.json",
+      "older_compact_bytes": 211,
+      "text_only_bytes": 124,
+      "direct_bytes": 124,
+      "exact_content": true
+    },
+    {
+      "task": "selective-recovery-heldout",
+      "file": "region/eu/override.json",
+      "older_compact_bytes": 198,
+      "text_only_bytes": 107,
+      "direct_bytes": 107,
+      "exact_content": true
+    },
+    {
+      "task": "selective-recovery-heldout",
+      "file": "deploy/canary/active.json",
+      "older_compact_bytes": 193,
+      "text_only_bytes": 103,
+      "direct_bytes": 103,
+      "exact_content": true
+    }
+  ]
+}
