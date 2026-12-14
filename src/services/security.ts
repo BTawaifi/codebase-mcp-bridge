@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { minimatch } from "minimatch";
+import { Minimatch } from "minimatch";
 import { DEFAULT_EXCLUDE_GLOBS, DEFAULT_INCLUDE_GLOBS, MAX_FILE_BYTES } from "../config/allowlist.js";
 
 function isWithinRoot(root: string, candidate: string): boolean {
@@ -28,6 +28,11 @@ const SENSITIVE_MUTATION_GLOBS = [
   "**/*.p12",
   "**/*.pfx",
 ];
+
+const compileGlobs = (globs: readonly string[]) => globs.map((glob) => new Minimatch(glob, { dot: true }));
+const readableExcluded = compileGlobs(DEFAULT_EXCLUDE_GLOBS);
+const indexableIncluded = compileGlobs(DEFAULT_INCLUDE_GLOBS);
+const mutationBlocked = compileGlobs(SENSITIVE_MUTATION_GLOBS);
 
 export class SecurityService {
   private readonly repoRoot: string;
@@ -77,22 +82,22 @@ export class SecurityService {
     if (sizeBytes !== undefined && sizeBytes > MAX_FILE_BYTES) {
       throw new Error(`File exceeds ${MAX_FILE_BYTES} byte limit: ${rel}`);
     }
-    if (DEFAULT_EXCLUDE_GLOBS.some((glob) => minimatch(rel, glob, { dot: true }))) {
+    if (readableExcluded.some((glob) => glob.match(rel))) {
       throw new Error(`Path is excluded by bridge policy: ${rel}`);
     }
   }
 
   assertSafeMutationPath(relativePath: string): void {
     const rel = relativePath.replaceAll("\\", "/");
-    if (SENSITIVE_MUTATION_GLOBS.some((glob) => minimatch(rel, glob, { dot: true }))) {
+    if (mutationBlocked.some((glob) => glob.match(rel))) {
       throw new Error(`Path is blocked from mutation by bridge security policy: ${rel}`);
     }
   }
 
   isIndexable(relativePath: string): boolean {
     const rel = relativePath.replaceAll("\\", "/");
-    const included = DEFAULT_INCLUDE_GLOBS.some((glob) => minimatch(rel, glob, { dot: true }));
-    const excluded = DEFAULT_EXCLUDE_GLOBS.some((glob) => minimatch(rel, glob, { dot: true }));
+    const included = indexableIncluded.some((glob) => glob.match(rel));
+    const excluded = readableExcluded.some((glob) => glob.match(rel));
     return included && !excluded;
   }
 

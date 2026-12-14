@@ -125,7 +125,7 @@ export function createBridgeServer(startupServices: BridgeServices): McpServer {
     try {
       target = await resolveServices(workspaceIdFromArgs(args));
       const result = await handler(args, target);
-      logAudit(target, {
+      if (target.audit.isEnabled()) logAudit(target, {
         client: "mcp",
         tool,
         repo: target.repoRoot,
@@ -137,7 +137,7 @@ export function createBridgeServer(startupServices: BridgeServices): McpServer {
     } catch (error) {
       const message = messageOf(error);
       const auditTarget = target ?? startupServices;
-      logAudit(auditTarget, {
+      if (auditTarget.audit.isEnabled()) logAudit(auditTarget, {
         client: "mcp",
         tool,
         repo: auditTarget.repoRoot,
@@ -197,7 +197,7 @@ export function createBridgeServer(startupServices: BridgeServices): McpServer {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     (args) => audited("code.search", args, async ({ queries }, target) => {
-      const results = await mapWithConcurrency(queries, SEARCH_CONCURRENCY, async (query) => {
+      async function searchOne(query: typeof queries[number]) {
         try {
           if (query.mode === "files") {
             return { mode: "files", query: query.query, ...asObject(await target.repo.findFiles(query.query, query.maxMatches ?? 100, query.offset ?? 0)) };
@@ -215,7 +215,50 @@ export function createBridgeServer(startupServices: BridgeServices): McpServer {
         } catch (error) {
           return { query: query.query, error: messageOf(error) };
         }
+      }
+
+      const groups = new Map<string | undefined, number[]>();
+      const jobs: number[][] = [];
+      for (const [index, query] of queries.entries()) {
+        if (query.mode === "files" || query.contextLines || query.caseInsensitive || query.isRegex ||
+            query.query.length > 128 || /[^ -~]/.test(query.query)) {
+          jobs.push([index]);
+          continue;
+        }
+        const group = groups.get(query.glob);
+        if (group) {
+          group.push(index);
+        } else {
+          const newGroup = [index];
+          groups.set(query.glob, newGroup);
+          jobs.push(newGroup);
+        }
+      }
+      const ordered = new Array<Awaited<ReturnType<typeof searchOne>> | ReturnType<typeof compactSearchObject>>(queries.length);
+      const fallback = await mapWithConcurrency(jobs, SEARCH_CONCURRENCY, async (indices) => {
+        if (indices.length === 1) {
+          ordered[indices[0]] = await searchOne(queries[indices[0]]);
+          return [];
+        }
+        const query = queries[indices[0]];
+        const glob = query.mode === "files" ? undefined : query.glob;
+        const shared = await target.repo.searchLiteralBatch(
+          indices.map((index) => ({
+            query: queries[index].query,
+            maxMatches: queries[index].maxMatches ?? DEFAULT_SEARCH_MATCHES,
+          })),
+          glob,
+        );
+        if (!shared) return indices;
+        for (const [i, index] of indices.entries()) {
+          ordered[index] = compactSearchObject(shared[i]);
+        }
+        return [];
       });
+      await mapWithConcurrency(fallback.flat(), SEARCH_CONCURRENCY, async (index) => {
+        ordered[index] = await searchOne(queries[index]);
+      });
+      const results = ordered;
       let remaining = MAX_SEARCH_BATCH_CHARS;
       let outputLimited = false;
       const boundedResults = results.map((result) => {
@@ -564,7 +607,10 @@ function asObject(value: string): Record<string, unknown> {
 }
 
 function compactSearchResult(value: string): Record<string, unknown> {
-  const parsed = asObject(value);
+  return compactSearchObject(asObject(value));
+}
+
+function compactSearchObject(parsed: { query?: unknown; truncated?: unknown; skipped?: unknown; matches?: unknown }): Record<string, unknown> {
   const matches = Array.isArray(parsed.matches) ? parsed.matches.map(compactSearchMatch) : [];
   return {
     query: parsed.query,

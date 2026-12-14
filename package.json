@@ -17,7 +17,9 @@
     "mcp:uninstall": "node scripts/manage-mcp.js uninstall",
     "mcp:sync": "node scripts/sync-mcp-clients.js",
     "chatgpt:register": "powershell -ExecutionPolicy Bypass -File scripts/register-chatgpt-client.ps1",
-    "workspace": "tsx src/workspace-cli.ts"
+    "workspace": "tsx src/workspace-cli.ts",
+    "eval": "node scripts/eval-bridge.mjs",
+    "eval:cost": "node scripts/eval-model-cost.mjs"
   },
   "keywords": [
     "mcp",

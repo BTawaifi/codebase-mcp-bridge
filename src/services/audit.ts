@@ -22,6 +22,10 @@ export class AuditService {
     this.enabled = process.env.BRIDGE_ENABLE_AUDIT === "true";
   }
 
+  isEnabled(): boolean {
+    return this.enabled;
+  }
+
   log(event: AuditEvent): Promise<void> {
     if (!this.enabled) return Promise.resolve();
     this.ready ??= fs.mkdir(path.dirname(this.logPath), { recursive: true }).then(() => undefined);
