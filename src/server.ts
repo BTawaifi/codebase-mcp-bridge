@@ -135,14 +135,22 @@ app.post("/mcp", authMiddleware, async (req, res) => {
 
   const server = createBridgeServer(services);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  const connected = server.connect(transport);
+  let closing = false;
+  const cleanup = (): void => {
+    if (closing) return;
+    closing = true;
+    void connected.catch(() => undefined)
+      .then(() => server.close())
+      .catch((error: unknown) => console.error("MCP transport cleanup failed", error));
+  };
+  res.once("close", cleanup);
   try {
-    await server.connect(transport);
+    await connected;
+    if (res.destroyed) return;
     await transport.handleRequest(req, res, req.body);
-    res.on("close", () => {
-      void transport.close();
-      void server.close();
-    });
   } catch (error) {
+    cleanup();
     if (!res.headersSent) {
       res.status(500).json({
         jsonrpc: "2.0",

@@ -34,6 +34,7 @@ type CommandExecutionResult = {
 };
 
 type RollbackFile = {
+  expectedSha256: string | null;
   path: string;
   existed: boolean;
   content: string;
@@ -50,7 +51,7 @@ export class PatchService {
     const abs = this.security.resolveRepoPath(inputPath);
     const relative = this.security.toRepoRelative(abs);
     const existing = await this.readExistingFileForRollback(abs);
-    const rollbackId = await this.createRollbackSnapshot([{ path: relative, ...existing }]);
+    const rollbackId = await this.createRollbackSnapshot([{ path: relative, ...existing, expectedSha256: sha256(content) }]);
     await fs.mkdir(path.dirname(abs), { recursive: true });
     await fs.writeFile(abs, content, "utf8");
     return `Wrote ${relative}. Rollback: ${rollbackId}`;
@@ -75,7 +76,7 @@ export class PatchService {
     }
     if (stats.isDirectory()) throw new Error(`Refusing to delete a directory (not a file): ${relative}`);
     const existing = await fs.readFile(abs, "utf8");
-    const rollbackId = await this.createRollbackSnapshot([{ path: relative, existed: true, content: existing }]);
+    const rollbackId = await this.createRollbackSnapshot([{ path: relative, existed: true, content: existing, expectedSha256: null }]);
     await fs.rm(abs, { force: true, recursive: false });
     return `Deleted ${relative}. Rollback: ${rollbackId}`;
   }
@@ -98,7 +99,8 @@ export class PatchService {
     const stored = JSON.parse(await fs.readFile(rollbackPath, "utf8")) as {
       files: Array<Partial<RollbackFile> & { path: string; content?: string }>;
     };
-    const files: RollbackFile[] = stored.files.map((file) => ({
+    const files = stored.files.map((file) => ({
+      expectedSha256: file.expectedSha256,
       path: file.path,
       existed: file.existed ?? true,
       content: file.content ?? "",
@@ -108,7 +110,25 @@ export class PatchService {
     for (const file of files) {
       const abs = this.security.resolveRepoPath(file.path);
       this.security.assertSafeMutationPath(this.security.toRepoRelative(abs));
-      inverse.push({ path: file.path, ...(await this.readExistingFileForRollback(abs)) });
+      if (file.expectedSha256 !== null && (typeof file.expectedSha256 !== "string" || !/^[0-9a-f]{64}$/.test(file.expectedSha256))) {
+        throw new Error("Rollback snapshot has no verified post-edit state; recover its contents manually.");
+      }
+      let current: Buffer | null;
+      try {
+        current = await fs.readFile(abs);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        current = null;
+      }
+      if (file.expectedSha256 !== (current === null ? null : sha256(current))) {
+        throw new Error("Rollback conflict: " + file.path + " changed since the operation. No files restored.");
+      }
+      inverse.push({
+        path: file.path,
+        existed: current !== null,
+        content: current?.toString("utf8") ?? "",
+        expectedSha256: file.existed ? sha256(file.content) : null,
+      });
       if (file.existed) this.validateWrite(file.path, file.content);
     }
     const inverseRollbackId = await this.createRollbackSnapshot(inverse);
@@ -323,7 +343,7 @@ export class PatchService {
 
     const rollbackFiles = planned
       .filter((file) => file.source !== file.next)
-      .map((file) => ({ path: file.relative, existed: file.existed, content: file.source }));
+      .map((file) => ({ path: file.relative, existed: file.existed, content: file.source, expectedSha256: sha256(file.next) }));
     const rollbackId = rollbackFiles.length > 0 ? await this.createRollbackSnapshot(rollbackFiles) : undefined;
 
     const written: typeof planned = [];
@@ -452,8 +472,8 @@ function quoteValidationArg(arg: string): string {
   return `"${arg.replace(/\\+$/g, (slashes) => `${slashes}${slashes}`)}"`;
 }
 
-function sha256(value: string): string {
-  return crypto.createHash("sha256").update(value, "utf8").digest("hex");
+function sha256(value: string | Buffer): string {
+  return crypto.createHash("sha256").update(value).digest("hex");
 }
 
 type UnifiedDiffLine = { kind: "context" | "add" | "remove"; text: string };

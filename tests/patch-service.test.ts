@@ -350,3 +350,50 @@ test('validation suite returns compact status records without duplicate stdout/s
   assert.equal('stderr' in result.results[0], false);
   assert.equal('command' in result.results[0], false);
 });
+
+test('rollback preserves a later edit and handles inverse snapshots', async () => {
+  const root = await createRepo();
+  const patches = service(root);
+  const file = path.join(root, 'src', 'note.ts');
+  await fs.writeFile(file, 'original\n');
+  const id = rollbackId(await patches.writeFile('src/note.ts', 'agent\n'));
+  await fs.writeFile(file, 'human\n');
+  await assert.rejects(patches.rollbackOperation(id), /Rollback conflict/);
+  assert.equal(await fs.readFile(file, 'utf8'), 'human\n');
+  await fs.writeFile(file, 'agent\n');
+  const inverse = rollbackId(await patches.rollbackOperation(id));
+  assert.equal(await fs.readFile(file, 'utf8'), 'original\n');
+  await patches.rollbackOperation(inverse);
+  assert.equal(await fs.readFile(file, 'utf8'), 'agent\n');
+});
+
+test('rollback detects all conflicts before restoring any file', async () => {
+  const root = await createRepo();
+  const patches = service(root);
+  const [a, b] = ['a', 'b'].map(name => path.join(root, 'src', name + '.ts'));
+  await fs.writeFile(a, 'before-A\n');
+  await fs.writeFile(b, 'before-B\n');
+  const diff = [
+    '--- a/src/a.ts', '+++ b/src/a.ts', '@@ -1 +1 @@', '-before-A', '+agent-A',
+    '--- a/src/b.ts', '+++ b/src/b.ts', '@@ -1 +1 @@', '-before-B', '+agent-B', '',
+  ].join('\n');
+  const id = rollbackId(await patches.applyUnifiedDiff(diff));
+  await fs.writeFile(b, 'human-B\n');
+  await assert.rejects(patches.rollbackOperation(id), /Rollback conflict/);
+  assert.equal(await fs.readFile(a, 'utf8'), 'agent-A\n');
+  assert.equal(await fs.readFile(b, 'utf8'), 'human-B\n');
+});
+
+test('rollback refuses a recreated deletion and unverified legacy snapshots', async () => {
+  const root = await createRepo();
+  const patches = service(root);
+  const file = path.join(root, 'src', 'note.ts');
+  await fs.writeFile(file, 'original\n');
+  const id = rollbackId(await patches.deletePath('src/note.ts'));
+  await fs.writeFile(file, 'replacement\n');
+  await assert.rejects(patches.rollbackOperation(id), /Rollback conflict/);
+  const snapshot = path.join(root, '.ai-bridge', 'rollback', id + '.json');
+  await fs.writeFile(snapshot, JSON.stringify({ files: [{ path: 'src/note.ts', existed: true, content: 'legacy' }] }));
+  await assert.rejects(patches.rollbackOperation(id), /no verified post-edit state/);
+  assert.equal(await fs.readFile(file, 'utf8'), 'replacement\n');
+});
