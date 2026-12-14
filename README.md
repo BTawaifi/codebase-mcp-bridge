@@ -1,21 +1,34 @@
 # Codebase MCP Bridge
 
-[![CI](https://github.com/BTawaifi/codebase-mcp-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/BTawaifi/codebase-mcp-bridge/actions/workflows/ci.yml)
+[![CI on main](https://github.com/BTawaifi/codebase-mcp-bridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BTawaifi/codebase-mcp-bridge/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A compact [Model Context Protocol](https://modelcontextprotocol.io) server that gives LLM clients (ChatGPT, Claude, Codex, Cursor, Antigravity) **controlled** access to a source repository: search, read, patch with rollback, Git, and allowlisted validation.
+**Fast repo search. Reversible edits. No shell by default.**
 
-> **Design rule:** the bridge provides capabilities and facts; the model provides workflow and reasoning.
+Give coding agents a focused set of [MCP](https://modelcontextprotocol.io) tools to search a repository, make a patch, and run checks you approve. The bridge handles the repository boundaries, output limits, and rollback; your agent decides what to do next. No bundled prompts, required workflows, or model API key.
 
-There are no prompts, no workflow macros and no mandatory call sequence, just 16 small tools with server-side limits. Start with local stdio and trust only repositories you control.
+[Quick start](#quick-start) · [Client setup](docs/clients.md) · [Tool reference](docs/reference.md) · [Reproduce the benchmarks](docs/evaluations.md)
 
-## Highlights
+## Faster searches, fewer round trips
 
-- **Safe edits.** `code.patch` applies unified diffs with stale-content checks and takes a rollback snapshot. `code.rollback` refuses to overwrite intervening edits and creates an inverse snapshot on success.
-- **Batched, bounded I/O.** Up to 10 searches or 10 file/range reads per call, run with bounded concurrency. Each search returns up to 200 matches by default (500 on request). Combined output is capped and truncation is always reported. File discovery is paginated.
-- **Secret filtering.** Search and read skip secret-bearing files. Git operations refuse `.env`, private keys and Git internals. The optional audit log (`BRIDGE_ENABLE_AUDIT`) stores metadata only, never source or full arguments.
-- **Operator-controlled trust.** The model can list and target workspaces but can't add them. Trust is granted out of band with a CLI.
-- **Allowlisted validation.** `validation.run` runs configured checks with the bridge process’s permissions. These checks can execute project and dependency code; the bridge is not a sandbox. Arbitrary shell (`command.run`) is off by default.
-- **Two transports.** stdio for local agents; Streamable HTTP with OAuth (dynamic client registration, refresh tokens) for ChatGPT connectors and remote clients. High-risk tools stay blocked over HTTP unless explicitly allowed.
+Batch up to ten searches in a single call. Compatible literal queries share one fresh ripgrep scan per glob, including queries without a glob. Regex and context queries still work through their own path. No persistent search-result cache.
+
+| Six searches through local MCP | Median before → after | p95 before → after |
+| --- | ---: | ---: |
+| 120 files, no glob | 82 → 35 ms | 99 → 41 ms |
+| 3,000 files, no glob | **292 → 76 ms** | **327 → 87 ms** |
+| 3,000 files, mixed globs | 335 → 101 ms | 464 → 130 ms |
+
+These are local Windows measurements on generated fixtures, compared with the previous bridge build. Each workload used 24 interleaved A/B pairs and checked that the full result matched. Already-batched searches with a shared glob stayed around 33 ms on the 120-file fixture. This measures search, not model inference. See the [evaluation report](docs/evaluations.md) for controls, limitations, and the benchmark command.
+
+## Guardrails that do real work
+
+- **Rollback respects newer edits.** A patch snapshots the affected files. If you edit one afterward, rollback refuses to overwrite it. The evaluation checks both exact restoration and preservation of a newer edit.
+- **Agents only see workspaces you trust.** The operator grants repository access through the CLI. Search filters secret-bearing files, and reads can redact recognized secret patterns. Treat filtering as a safeguard, not a substitute for keeping secrets out of agent workspaces.
+- **Validation is allowlisted.** Run configured project checks without handing the model an unrestricted shell. Those checks still execute with the bridge process's permissions; this is **not** a sandbox.
+- **Output stays bounded.** Batched searches and file reads have server-side limits, file discovery is paginated, and the bridge tells you when output is truncated or capped.
+- **Local first, HTTP when needed.** Use stdio for local clients or Streamable HTTP with OAuth. High-risk tools remain blocked over HTTP unless the operator explicitly enables them.
+
 
 ## Tools
 
