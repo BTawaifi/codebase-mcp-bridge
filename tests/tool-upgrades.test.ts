@@ -214,3 +214,23 @@ test("native search and discovery cannot follow a directory outside the reposito
   assert.deepEqual(result.matches, []);
   assert.deepEqual(JSON.parse(await services.repo.findFiles("src/**/*.ts")).files, []);
 });
+
+test("paths-only file discovery preserves pages and per-file warnings", async (t) => {
+  const { root, server } = await fixture(t);
+  await fs.writeFile(path.join(root, "src", "a.ts"), "small\n");
+  await fs.writeFile(path.join(root, "src", "b.ts"), "x".repeat(260_001));
+  await fs.writeFile(path.join(root, "src", "c.ts"), "small\n");
+  const search = registeredTool(server, "code.search");
+  const query = { mode: "files", query: "src/*.ts", maxMatches: 2 };
+  const fallback = JSON.parse((await search({queries: [query]})).content[0].text).results[0];
+  const raw = (await search({compact: true, queries: [query, {...query, pathsOnly: true}]})).content[0].text;
+  const [base, slim] = JSON.parse(raw).results;
+  assert.deepEqual(base, fallback);
+  assert.deepEqual(slim.files, base.files.map((row: {path: string}) => row.path));
+  assert.deepEqual(slim.fileErrors, [{index:1, path:"src/b.ts", error:base.files[1].error}]);
+  for (const key of ["offset", "nextOffset", "count", "truncated"]) assert.equal(slim[key],base[key]);
+  const last = JSON.parse((await search({queries: [{...query, offset: 2, pathsOnly: true}]})).content[0].text).results[0];
+  assert.deepEqual(last.files, ["src/c.ts"]);
+  assert.equal(last.nextOffset, null);
+  assert.equal(last.fileErrors, undefined);
+});

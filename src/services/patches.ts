@@ -311,7 +311,10 @@ export class PatchService {
 
       const hasCrlf = source.includes("\r\n");
       const normalizedSource = source.replace(/\r\n/g, "\n");
-      const sourceLines = patch.isNewFile && normalizedSource === "" ? [] : normalizedSource.split("\n");
+      if ((hasCrlf && /(?<!\r)\n/.test(source)) || normalizedSource.includes("\r")) {
+        throw new Error(`Unified diff cannot preserve mixed or bare-CR line endings in ${relative}; use code.write for an exact replacement`);
+      }
+      const sourceLines = normalizedSource === "" ? [] : normalizedSource.split("\n");
       let workingLines = [...sourceLines];
       let offset = 0;
 
@@ -336,7 +339,10 @@ export class PatchService {
         throw error;
       }
 
-      const next = workingLines.join(hasCrlf ? "\r\n" : "\n");
+      // In a Git-style text hunk, added lines end with LF unless an explicit
+      // no-newline marker says otherwise (those patches are rejected below).
+      const next = workingLines.join(hasCrlf ? "\r\n" : "\n") +
+        (sourceLines.length === 0 && workingLines.length > 0 ? "\n" : "");
       this.validateWrite(relative, next);
       planned.push({ abs, relative, source, next, existed: !patch.isNewFile });
     }
@@ -504,22 +510,37 @@ function assertUniquePatchPaths(patches: UnifiedDiffPatch[]): void {
 function parseSimpleUnifiedDiff(diff: string): UnifiedDiffPatch[] {
   const normalizedDiff = diff.replace(/\r\n/g, "\n");
   const lines = normalizedDiff.split("\n");
+  // split() adds a final empty item for an ordinary diff line terminator.
+  // It is not a hunk context line; explicit blank context uses a space prefix.
+  if (lines.at(-1) === "") lines.pop();
   const patches: UnifiedDiffPatch[] = [];
   let current: UnifiedDiffPatch | undefined;
   let currentHunk: UnifiedDiffHunk | undefined;
   let previousOldPath: string | undefined;
+  let oldLines = 0;
+  let newLines = 0;
 
-  for (const line of lines) {
-    if (line.startsWith("--- ")) {
+  for (const [index, line] of lines.entries()) {
+    // In a hunk, a deletion of "-- SQL comment" starts with "--- ".
+    // Recognize file headers together, so isolated header-like body lines
+    // still go through ordinary hunk matching and stale-context checks.
+    const hunkComplete = !currentHunk ||
+      (oldLines >= currentHunk.oldCount && newLines >= currentHunk.newCount);
+    const startsFilePair = hunkComplete && line.startsWith("--- ") &&
+      lines[index + 1]?.startsWith("+++ ") &&
+      lines[index + 2]?.startsWith("@@");
+    if (line.startsWith("--- ") && (!currentHunk || startsFilePair)) {
       previousOldPath = parseUnifiedDiffRawPath(line);
       currentHunk = undefined;
       continue;
     }
 
-    if (line.startsWith("+++ ")) {
+    if (line.startsWith("+++ ") && !currentHunk) {
       current = { path: parseUnifiedDiffPath(line), hunks: [], isNewFile: previousOldPath === "/dev/null" };
       patches.push(current);
       currentHunk = undefined;
+      oldLines = 0;
+      newLines = 0;
       continue;
     }
 
@@ -531,6 +552,8 @@ function parseSimpleUnifiedDiff(diff: string): UnifiedDiffPatch[] {
       );
       currentHunk = parseUnifiedDiffHunkHeader(line);
       current.hunks.push(currentHunk);
+      oldLines = 0;
+      newLines = 0;
       continue;
     }
 
@@ -548,11 +571,20 @@ function parseSimpleUnifiedDiff(diff: string): UnifiedDiffPatch[] {
       }
     }
 
-    if (line === "\\ No newline at end of file") continue;
-    if (line.startsWith("-")) currentHunk.lines.push({ kind: "remove", text: line.slice(1) });
-    else if (line.startsWith("+")) currentHunk.lines.push({ kind: "add", text: line.slice(1) });
-    else if (line.startsWith(" ")) currentHunk.lines.push({ kind: "context", text: line.slice(1) });
-    else if (line === "") currentHunk.lines.push({ kind: "context", text: "" });
+    if (line === "\\ No newline at end of file") {
+      throw new Error("Unified diff explicit no-newline markers are not supported; use code.write for an exact replacement");
+    }
+    if (line.startsWith("-")) {
+      currentHunk.lines.push({ kind: "remove", text: line.slice(1) });
+      oldLines += 1;
+    } else if (line.startsWith("+")) {
+      currentHunk.lines.push({ kind: "add", text: line.slice(1) });
+      newLines += 1;
+    } else if (line.startsWith(" ") || line === "") {
+      currentHunk.lines.push({ kind: "context", text: line.slice(1) });
+      oldLines += 1;
+      newLines += 1;
+    }
   }
 
   if (patches.length === 0) throw new Error("Unified diff must include at least one +++ b/<path> header");

@@ -52,15 +52,31 @@ npm run workspace -- untrust my-repo
 
 ### Code
 
-- `code.search` batches up to 10 queries with bounded concurrency and combined match/context output. Default text mode supports literal/regex searches; `mode: "files"` discovers files by glob, with up to 200 results per query and `offset`/`nextOffset` pagination. Interrupted searches and output limits explicitly report truncation.
-- `code.read` batches up to 10 file/range reads with bounded filesystem concurrency.
-- `code.symbols` searches an incremental lexical symbol cache.
-- Symbol searches report truncation; incoming impact traversal builds reference lookups once per query.
-- `code.references` returns explicitly low-confidence identifier-based caller/callee/impact estimates. It is not an AST/LSP call graph.
-- `code.patch` applies a unified diff with stale-content checks and rollback snapshots.
-- `code.write` creates or replaces a complete file.
-- `code.delete` deletes one file with rollback support.
-- `code.rollback` refuses to overwrite a newer edit. A successful rollback restores the earlier content and creates an inverse rollback snapshot. Legacy snapshots without fingerprints must be inspected and recovered manually. Close other editors or pause automated writers during rollback: the conflict check is not a lock.
+### Response formats
+
+Default responses keep their existing JSON shape. Choose an option only if your client can consume its response:
+
+| Option | Where it goes | Output |
+| --- | --- | --- |
+| `compact: true` | Top-level `code.search` or `code.read` input | Same JSON fields and values, without pretty-printing whitespace |
+| `pathsOnly: true` | A `code.search` query with `mode: "files"` | `files` is an ordered list of path strings; file warnings appear in `fileErrors` with their original index and path |
+| `textOnly: true` | Top-level `code.read` input with exactly one file | Plain text, including 1-based line numbers for line ranges. Failures use the MCP tool error flag. |
+
+Compact file discovery:
+
+```json
+{"compact":true,"queries":[{"mode":"files","query":"src/**/*.ts","pathsOnly":true,"maxMatches":50,"offset":0}]}
+```
+
+One checked file range as text:
+
+```json
+{"textOnly":true,"files":[{"path":"src/stdio.ts","startLine":1,"endLine":20}]}
+```
+
+Treat the successful text as file content, even when it is empty or looks like JSON. Use compact JSON for multi-file reads. These formats do not relax path restrictions, secret handling, output limits, or pagination.
+
+Identical search inputs inside one batch share one execution. Each result keeps its original position, and repeated results still count toward the batch output cap. Repeated reads of the same path and redaction mode can share a file snapshot within one request; strict and redacted reads do not share it. New requests read current repository state. There is no persistent result cache.
 
 ### Git
 
@@ -77,6 +93,14 @@ Git path operations block sensitive files such as `.env` and private-key materia
 - `command.run` is an escape hatch. It is disabled unless `BRIDGE_ENABLE_COMMAND_RUN=true`, has a bounded timeout/output size, and is classified high risk. It returns structured `status`, `exitCode`, `durationMs`, `timedOut`, `output`, and `error` fields even when the command exits non-zero.
 
 `validation.run` arguments reject control characters and shell metacharacters; spaces inside one argument are preserved safely. If a validation needs arbitrary shell composition, use the explicitly high-risk `command.run` capability instead of weakening the allowlisted path.
+
+### Patch format limits
+
+Use anchored unified text hunks. For exact full-file writes, explicit
+no-newline-at-EOF changes, or existing mixed/bare-CR line endings, use
+`code.write` instead. The patch tool is not a replacement for every
+`git apply` operation: deletes use `code.delete`, and renames or permission
+changes are outside this patch format. New text files created by a patch use LF.
 
 ## Fast client usage
 

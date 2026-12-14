@@ -172,6 +172,22 @@ export class RepoService {
     ];
   }
 
+  private formatRead(
+    text: string, startLine?: number, endLine?: number, cachedLines?: string[],
+  ): string {
+    if (startLine === undefined && endLine === undefined) return text;
+    const lines = cachedLines ?? this.splitReadLines(text);
+    const start = Math.max((startLine ?? 1) - 1, 0);
+    const end = Math.min(endLine ?? lines.length, lines.length);
+    return lines.slice(start, end).map((line, index) => `${start + index + 1}: ${line}`).join("\n");
+  }
+
+  private splitReadLines(text: string): string[] {
+    const lines = text.split(/\r?\n/);
+    if (text.endsWith("\n")) lines.pop();
+    return lines;
+  }
+
   async readFile(inputPath: string, startLine?: number, endLine?: number): Promise<string> {
     const absPath = this.security.resolveRepoPath(inputPath);
     const stat = await fs.stat(absPath);
@@ -213,6 +229,28 @@ export class RepoService {
     const start = Math.max((startLine ?? 1) - 1, 0);
     const end = Math.min(endLine ?? lines.length, lines.length);
     return lines.slice(start, end).map((line, index) => `${start + index + 1}: ${line}`).join("\n");
+  }
+
+  // Keep promises for the duration of one request, never across requests or policy modes.
+  // Start each path once even if its ranges run concurrently.
+  createRequestRangeReader() {
+    type Snapshot = { text: string; lines?: string[] };
+    const normal = new Map<string, Promise<Snapshot>>();
+    const redacted = new Map<string, Promise<Snapshot>>();
+    return async (file: { path: string; startLine?: number; endLine?: number; redactSecrets?: boolean }) => {
+      const cache = file.redactSecrets ? redacted : normal;
+      let pending = cache.get(file.path);
+      if (!pending) {
+        pending = (file.redactSecrets ? this.readFileRedacted(file.path) : this.readFile(file.path))
+          .then((text) => ({ text }));
+        cache.set(file.path, pending);
+      }
+      const snapshot = await pending;
+      if (file.startLine !== undefined || file.endLine !== undefined) {
+        snapshot.lines ??= this.splitReadLines(snapshot.text);
+      }
+      return this.formatRead(snapshot.text, file.startLine, file.endLine, snapshot.lines);
+    };
   }
 
   async readFilesBatch(files: Array<{ path: string; startLine?: number; endLine?: number }>): Promise<string> {
