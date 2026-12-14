@@ -44,6 +44,12 @@ test("shared ripgrep literal batches preserve columns, caps, redaction and fresh
     const later = await repo.searchLiteralBatch(queries, "*.txt");
     assert.equal(later?.[2].matches[0]?.path, "sample.txt");
     assert.deepEqual(later?.[1].matches, []);
+    const allFiles = await repo.searchLiteralBatch(queries);
+    assert.equal(allFiles?.[2].matches[0]?.path, "sample.txt");
+    await fs.writeFile(path.join(root, ".gitignore"), "sample.txt\n");
+    const ignored = await repo.searchLiteralBatch(queries);
+    assert.ok(ignored);
+    assert.deepEqual(ignored[2].matches, []);
     assert.equal(await repo.searchLiteralBatch([{ query: "multi\nline", maxMatches: 1 }, queries[1]], "*.txt"), undefined);
   } finally {
     const [resolved, temp] = await Promise.all([fs.realpath(root), fs.realpath(os.tmpdir())]);

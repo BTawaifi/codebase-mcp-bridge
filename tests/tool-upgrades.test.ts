@@ -102,7 +102,7 @@ test("code.search bounds combined context while retaining sibling result records
       context: { before: Array.from({ length: 20 }, (_, i) => ({ line: i + 1, text: "y".repeat(1000) })), after: [] },
     })),
   }));
-  const response = await registeredTool(server, "code.search")({ queries: Array.from({ length: 10 }, (_, i) => ({ query: String(i) })) });
+  const response = await registeredTool(server, "code.search")({ queries: Array.from({ length: 10 }, (_, i) => ({ query: String(i), contextLines: 20 })) });
   const payload = JSON.parse(response.content[0].text);
   assert.equal(payload.outputLimited, true);
   assert.equal(payload.results.length, 10);

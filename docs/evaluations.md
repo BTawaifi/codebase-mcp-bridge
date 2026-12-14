@@ -61,3 +61,33 @@ node scripts/eval-model-cost.mjs docs/eval-example-usage.json --input 1 --cached
 ```
 
 The rates and usage in that command are illustrative only. Replace the rates with the provider's actual USD prices per million tokens for your evaluation. The calculator reports median and p95 wall time, success rate, token totals, and estimated spend per successful task, including the cost of unsuccessful attempts.
+
+
+## Mixed-batch follow-up
+
+Matched, interleaved comparison against commit 46c2f32 on Windows, Node 26.12.1.
+Each workload used eight warm-up pairs and 24 measured pairs, sequential A/B then
+B/A. Fixtures use generated files and sparse exact matches. The harness checks
+the complete parsed response on every pair.
+
+| Fixture and six-query workload | p50 before → after | p95 before → after |
+| --- | ---: | ---: |
+| 120 files, no glob | 82 → 35 ms | 99 → 41 ms |
+| 120 files, mixed globs | 79 → 37 ms | 87 → 44 ms |
+| 3,000 files, no glob | 292 → 76 ms | 327 → 87 ms |
+| 3,000 files, mixed globs | 335 → 101 ms | 464 → 130 ms |
+
+The existing same-glob sparse control was essentially flat at the median
+(33 ms on 120 files, about 69 ms on 3,000 files). The all-miss control showed
+no clear win. Returned results and response sizes matched. Compatible literals
+now share scans inside a mixed request, including when there is no glob. Regex,
+context and other incompatible queries use their original path. Oversized or
+timed-out combined scans fall back and can still incur a second pass. No
+cross-request result cache, model latency improvement, or production timings
+are implied.
+
+```sh
+node scripts/eval-search-matrix.mjs --baseline /path/to/old/dist/stdio.js --candidate dist/stdio.js --pairs 60
+```
+
+A two-thread ripgrep trial was rejected. At 3,000 files, the six-query no-glob workload rose from 75 to 119 ms median and from 85 to 422 ms p95 in a separate 20-pair comparison. The bridge keeps ripgrep default thread selection.

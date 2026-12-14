@@ -16,6 +16,8 @@ test("code.search runs batched queries concurrently with a bounded worker pool a
   await workspaces.trustWorkspace({ id: "repo", path: root });
 
   const originalSearch = RepoService.prototype.searchStructured;
+  const originalBatch = RepoService.prototype.searchLiteralBatch;
+  RepoService.prototype.searchLiteralBatch = async () => undefined;
   let active = 0;
   let maxActive = 0;
 
@@ -51,5 +53,6 @@ test("code.search runs batched queries concurrently with a bounded worker pool a
     );
   } finally {
     RepoService.prototype.searchStructured = originalSearch;
+    RepoService.prototype.searchLiteralBatch = originalBatch;
   }
 });

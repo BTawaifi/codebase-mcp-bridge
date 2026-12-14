@@ -446,11 +446,11 @@ export class RepoService {
   // column, result cap and secret-bearing file count. No results are cached.
   async searchLiteralBatch(
     queries: ReadonlyArray<{ query: string; maxMatches: number }>,
-    glob: string,
+    glob?: string,
   ): Promise<StructuredSearchResult[] | undefined> {
     if (
       Date.now() < ripgrepRetryAfterMs || process.env.RIPGREP_CONFIG_PATH ||
-      queries.length < 2 || queries.length > 10 || !glob ||
+      queries.length < 2 || queries.length > 10 ||
       queries.some(({ query }) => query.length < 1 || query.length > 128 || /[^ -~]/.test(query))
     ) return undefined;
 
