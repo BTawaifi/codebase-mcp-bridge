@@ -197,7 +197,15 @@ export function createBridgeServer(startupServices: BridgeServices): McpServer {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     (args) => audited("code.search", args, async ({ queries }, target) => {
-      const results = await mapWithConcurrency(queries, SEARCH_CONCURRENCY, async (query) => {
+      const first = queries[0];
+      const glob = first.mode !== "files" ? first.glob : undefined;
+      const canShare = glob && queries.length > 1 && queries.every((query) =>
+        query.mode !== "files" && query.glob === glob && !query.contextLines && !query.caseInsensitive && !query.isRegex
+      );
+      const shared = canShare ? await target.repo.searchLiteralBatch(
+        queries.map((query) => ({ query: query.query, maxMatches: query.maxMatches ?? DEFAULT_SEARCH_MATCHES })), glob,
+      ) : undefined;
+      const results = shared?.map(compactSearchObject) ?? await mapWithConcurrency(queries, SEARCH_CONCURRENCY, async (query) => {
         try {
           if (query.mode === "files") {
             return { mode: "files", query: query.query, ...asObject(await target.repo.findFiles(query.query, query.maxMatches ?? 100, query.offset ?? 0)) };
@@ -564,7 +572,10 @@ function asObject(value: string): Record<string, unknown> {
 }
 
 function compactSearchResult(value: string): Record<string, unknown> {
-  const parsed = asObject(value);
+  return compactSearchObject(asObject(value));
+}
+
+function compactSearchObject(parsed: { query?: unknown; truncated?: unknown; skipped?: unknown; matches?: unknown }): Record<string, unknown> {
   const matches = Array.isArray(parsed.matches) ? parsed.matches.map(compactSearchMatch) : [];
   return {
     query: parsed.query,

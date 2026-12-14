@@ -441,13 +441,67 @@ export class RepoService {
     };
   }
 
-  private async searchWithRipgrepStructured(
-    query: string,
-    glob?: string,
-    options: SearchOptions = {}
-  ): Promise<Omit<StructuredSearchResult, "durationMs" | "contextLines"> | undefined> {
-    if (Date.now() < ripgrepRetryAfterMs) return undefined;
+  // Only the public, homogeneous, case-sensitive literal batch uses this path.
+  // Ripgrep selects whole lines once, then each query gets its own first byte
+  // column, result cap and secret-bearing file count. No results are cached.
+  async searchLiteralBatch(
+    queries: ReadonlyArray<{ query: string; maxMatches: number }>,
+    glob: string,
+  ): Promise<StructuredSearchResult[] | undefined> {
+    if (
+      Date.now() < ripgrepRetryAfterMs || process.env.RIPGREP_CONFIG_PATH ||
+      queries.length < 2 || queries.length > 10 || !glob ||
+      queries.some(({ query }) => query.length < 1 || query.length > 128 || /[^ -~]/.test(query))
+    ) return undefined;
 
+    const started = Date.now();
+    try {
+      const args = await this.ripgrepArgs(glob, { textOnly: true, includeAssets: false });
+      for (const term of new Set(queries.map(({ query }) => query))) args.push("-e", term);
+      args.push("--", ".");
+      let stdout: string;
+      try {
+        ({ stdout } = await execFileAsync(resolveRipgrepPath(), args, {
+          cwd: this.repoRoot, maxBuffer: 2_000_000, timeout: Math.min(RG_SEARCH_TIMEOUT_MS, 120), windowsHide: true,
+        }));
+      } catch (error) {
+        if ((error as { code?: unknown }).code !== 1) return undefined;
+        stdout = "";
+      }
+      // A partial/ambiguous combined scan cannot preserve per-query truncation.
+      // Retry through the existing per-query path in that case.
+      if (stdout.includes(String.fromCharCode(0xfffd))) return undefined;
+      const raw = parseRipgrepOutput(stdout);
+      if (raw.length > MAX_SEARCH_RESULTS) return undefined;
+      const visible = new Set((await this.filterSecretBearingMatches(raw)).matches);
+      return queries.map(({ query, maxMatches }) => {
+        const matches: StructuredSearchMatch[] = [];
+        const blocked = new Set<string>();
+        let found = 0;
+        for (const match of raw) {
+          const index = match.text.indexOf(query);
+          if (index < 0) continue;
+          if (!visible.has(match)) {
+            blocked.add(match.path);
+            continue;
+          }
+          found++;
+          if (matches.length < normalizeMaxMatches(maxMatches)) {
+            matches.push({ ...match, column: Buffer.byteLength(match.text.slice(0, index), "utf8") + 1 });
+          }
+        }
+        return {
+          query, glob, contextLines: 0, backend: "rg", durationMs: Date.now() - started,
+          truncated: found > matches.length, skipped: { binaryLike: 0, assetLike: 0, secretBearing: blocked.size },
+          matches,
+        };
+      });
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async ripgrepArgs(glob: string | undefined, options: SearchOptions): Promise<string[]> {
     const args = ["--line-number", "--column", "--hidden", "--max-filesize", String(MAX_FILE_BYTES)];
     const excludes = await this.getExcludeGlobs();
     for (const excluded of excludes) {
@@ -470,6 +524,17 @@ export class RepoService {
     if (glob) {
       args.push("--glob", glob);
     }
+    return args;
+  }
+
+  private async searchWithRipgrepStructured(
+    query: string,
+    glob?: string,
+    options: SearchOptions = {}
+  ): Promise<Omit<StructuredSearchResult, "durationMs" | "contextLines"> | undefined> {
+    if (Date.now() < ripgrepRetryAfterMs) return undefined;
+
+    const args = await this.ripgrepArgs(glob, options);
     // `--` stops flag parsing (so a query starting with `-` is treated as the
     // pattern), and the explicit `.` path makes rg search the repo (via cwd).
     // Without a path argument rg reads from stdin, and under execFile stdin is a

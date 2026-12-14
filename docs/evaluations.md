@@ -28,6 +28,17 @@ One run of 40 paired samples after five warm-up pairs. Each task searches for th
 
 These numbers are specific to this machine and workload. They compare two calling patterns on the upgraded build, not the old and new builds' speed. They are not model latency or cost savings.
 
+## Shared ripgrep follow-up
+
+Control: commit a74f985. Same Windows host, Node 26.12.1, 120 files, and 40 measured pairs per run. Two runs per build in control / candidate / candidate / control order, after builds/tests finished.
+
+| Three literal searches in one MCP call | Median range across runs | p95 range across runs | Median result bytes |
+| --- | ---: | ---: | ---: |
+| Before: three ripgrep invocations | 46.45–47.41 ms | 51.13–55.52 ms | 830 |
+| After: one ripgrep invocation | 33.73–34.73 ms | 39.09–42.75 ms | 830 |
+
+All four runs matched the fixture assertions. The optimization applies only to compatible case-sensitive ASCII literal queries sharing an explicit glob and requiring no context. Regex, mixed options, custom ripgrep configuration, oversized combined output and a timed-out shared scan retain the per-query path. No result cache is used: later edits are visible immediately. An earlier run during concurrent build/test activity had noisier tail latency, so these are quiet-run measurements, not a p95 guarantee under load.
+
 ## Reproduce
 
 ```sh
