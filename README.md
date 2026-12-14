@@ -29,6 +29,10 @@ There are no prompts, no workflow macros and no mandatory call sequence, just 16
 
 Typical small fix: `code.search` → `code.read` → `code.patch` → `validation.run`.
 
+## Evaluations
+
+See the [reproducible evaluation report](docs/evaluations.md) for the rollback before/after, local tool latency, and how to calculate model cost from recorded usage. Run the functional workflows with `npm run build && npm run eval`.
+
 ## Quick start
 
 ```bash

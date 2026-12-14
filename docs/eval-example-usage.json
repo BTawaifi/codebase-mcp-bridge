@@ -1,0 +1,76 @@
+[
+  {
+    "arm": "unbatched",
+    "task_id": "locate-01",
+    "success": true,
+    "elapsed_ms": 900,
+    "requests": [
+      {
+        "usage": {
+          "input_tokens": 1000,
+          "input_tokens_details": {
+            "cached_tokens": 400
+          },
+          "output_tokens": 80
+        }
+      },
+      {
+        "usage": {
+          "input_tokens": 1200,
+          "output_tokens": 100
+        }
+      }
+    ]
+  },
+  {
+    "arm": "unbatched",
+    "task_id": "locate-02",
+    "success": false,
+    "elapsed_ms": 1400,
+    "requests": [
+      {
+        "usage": {
+          "input_tokens": 2000,
+          "input_tokens_details": {
+            "cached_tokens": 500
+          },
+          "output_tokens": 200
+        }
+      }
+    ]
+  },
+  {
+    "arm": "batched",
+    "task_id": "locate-01",
+    "success": true,
+    "elapsed_ms": 700,
+    "requests": [
+      {
+        "usage": {
+          "input_tokens": 1300,
+          "input_tokens_details": {
+            "cached_tokens": 400
+          },
+          "output_tokens": 100
+        }
+      }
+    ]
+  },
+  {
+    "arm": "batched",
+    "task_id": "locate-02",
+    "success": true,
+    "elapsed_ms": 800,
+    "requests": [
+      {
+        "usage": {
+          "input_tokens": 1800,
+          "input_tokens_details": {
+            "cached_tokens": 500
+          },
+          "output_tokens": 130
+        }
+      }
+    ]
+  }
+]
