@@ -6,15 +6,15 @@ A compact [Model Context Protocol](https://modelcontextprotocol.io) server that 
 
 > **Design rule:** the bridge provides capabilities and facts; the model provides workflow and reasoning.
 
-There are no prompts, no workflow macros and no mandatory call sequence, just 16 small tools with hard limits and a server-side security model the model can't talk its way around.
+There are no prompts, no workflow macros and no mandatory call sequence, just 16 small tools with server-side limits. Start with local stdio and trust only repositories you control.
 
 ## Highlights
 
-- **Safe edits.** `code.patch` applies unified diffs with stale-content checks and takes a rollback snapshot. Every mutation can be undone with `code.rollback`, which itself creates an inverse snapshot.
+- **Safe edits.** `code.patch` applies unified diffs with stale-content checks and takes a rollback snapshot. `code.rollback` refuses to overwrite intervening edits and creates an inverse snapshot on success.
 - **Batched, bounded I/O.** Up to 10 searches or 10 file/range reads per call, run with bounded concurrency. Each search returns up to 200 matches by default (500 on request). Combined output is capped and truncation is always reported. File discovery is paginated.
-- **Secrets stay out.** Search and read skip secret-bearing files. Git operations refuse `.env`, private keys and Git internals. The optional audit log (`BRIDGE_ENABLE_AUDIT`) stores metadata only, never source or full arguments.
+- **Secret filtering.** Search and read skip secret-bearing files. Git operations refuse `.env`, private keys and Git internals. The optional audit log (`BRIDGE_ENABLE_AUDIT`) stores metadata only, never source or full arguments.
 - **Operator-controlled trust.** The model can list and target workspaces but can't add them. Trust is granted out of band with a CLI.
-- **Validation without a shell.** `validation.run` runs allowlisted command ids. Its arguments reject shell metacharacters, and output defaults to failures only. Arbitrary shell (`command.run`) is off unless the operator enables it.
+- **Allowlisted validation.** `validation.run` runs configured checks with the bridge process’s permissions. These checks can execute project and dependency code; the bridge is not a sandbox. Arbitrary shell (`command.run`) is off by default.
 - **Two transports.** stdio for local agents; Streamable HTTP with OAuth (dynamic client registration, refresh tokens) for ChatGPT connectors and remote clients. High-risk tools stay blocked over HTTP unless explicitly allowed.
 
 ## Tools
@@ -32,10 +32,10 @@ Typical small fix: `code.search` → `code.read` → `code.patch` → `validatio
 ## Quick start
 
 ```bash
-npm install
+npm ci
 npm run build
 node dist/stdio.js          # stdio, for local agents
-npm run dev                 # HTTP endpoint at http://localhost:3030/mcp
+node dist/server.js         # optional HTTP endpoint on loopback
 ```
 
 Client setup (Codex, Cursor, Antigravity, ChatGPT connector over OAuth) is in [docs/clients.md](docs/clients.md). The full tool reference is in [docs/reference.md](docs/reference.md), and tool-selection guidance for models in [docs/mcp-instructions.md](docs/mcp-instructions.md).
@@ -56,9 +56,11 @@ Client setup (Codex, Cursor, Antigravity, ChatGPT connector over OAuth) is in [d
 | `BRIDGE_MAX_COMMAND_OUTPUT_BYTES` | `50000` | Raw command output cap |
 | `CODEBASE_MCP_WORKSPACE_MANIFEST` | unset | Override the validation-command manifest |
 
+For remote access, follow the [HTTP safety checklist](docs/clients.md#http-safety) before starting a tunnel.
+
 All settings, including limits, ripgrep and diagnostics, are listed in [`.env.example`](.env.example). Trust another repository: `npm run workspace -- trust "C:\path\to\repo" my-repo`.
 
-Transient data (symbol cache, rollback snapshots, audit log, OAuth state) lives in `.ai-bridge/` inside each repository.
+The repository’s `.ai-bridge/` directory may contain rollback copies and OAuth credentials. Keep it private and out of Git.
 
 ## Project layout
 

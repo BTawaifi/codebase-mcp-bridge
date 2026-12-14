@@ -24,6 +24,8 @@ Two helpers write these entries for you. Both set `BRIDGE_REPO_ROOT` to this che
 
 ## HTTP + OAuth: ChatGPT developer-mode connector and remote clients
 
+Prefer stdio for clients running on the same machine. An HTTPS tunnel exposes your bridge outside the machine: apply the [HTTP safety checklist](#http-safety) **before** starting one.
+
 1. Expose the local endpoint `http://127.0.0.1:3030/mcp` through an HTTPS tunnel. On Windows, `scripts/start-all.ps1` does all of steps 1–3 with a Cloudflare quick tunnel. It starts the tunnel, reads the public URL, starts the bridge, waits for `/health`, then optionally registers the OAuth client. Ctrl+C stops both. It needs `cloudflared` on PATH or `CLOUDFLARED_PATH`.
 2. Start the bridge with the public URL as the OAuth issuer:
 
@@ -53,6 +55,8 @@ The script prints the connector URL, client id and secret, authorization and tok
 To check a running setup, `scripts/test-bridge.ps1` calls `/health` locally and on the public URL, plus both OAuth discovery documents. `scripts/start-bridge.ps1` loads `.env` and starts the bridge without a tunnel. All scripts read `.env` from the repository root by default (`-EnvPath` overrides it).
 
 ### HTTP safety
+
+Use an HTTPS tunnel only for a client you control, with the exact public origin set as `BRIDGE_PUBLIC_URL`. Before starting it, set a strong random `BRIDGE_OAUTH_SETUP_SECRET` and `BRIDGE_SECURITY_STRICT=true`; leave `BRIDGE_REQUIRE_CLIENT_SECRET=true`, `BRIDGE_ALLOW_UNAUTHENTICATED_LOCAL=false`, and both high-risk flags off. Keep secrets out of command logs, source control, and shared screenshots. Request only the scopes you need and stop the tunnel when done. Do not rely on an OAuth scope to isolate tenants or on validation to sandbox repository code.
 
 OAuth scopes and the high-risk gate are separate controls:
 - `BRIDGE_ALLOW_UNAUTHENTICATED_LOCAL=true` skips OAuth for local HTTP use, but does **not** unlock high-risk tools.

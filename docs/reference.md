@@ -60,7 +60,7 @@ npm run workspace -- untrust my-repo
 - `code.patch` applies a unified diff with stale-content checks and rollback snapshots.
 - `code.write` creates or replaces a complete file.
 - `code.delete` deletes one file with rollback support.
-- `code.rollback` restores a rollback snapshot and creates an inverse rollback snapshot.
+- `code.rollback` refuses to overwrite a newer edit. A successful rollback restores the earlier content and creates an inverse rollback snapshot. Legacy snapshots without fingerprints must be inspected and recovered manually. Close other editors or pause automated writers during rollback: the conflict check is not a lock.
 
 ### Git
 
@@ -119,7 +119,7 @@ For true semantic/resolved reference behavior, use a future compiler/LSP-backed 
 ## Run
 
 ```powershell
-npm install
+npm ci
 npm run dev
 ```
 
@@ -144,7 +144,7 @@ node dist/stdio.js
 
 ## HTTP/OAuth
 
-HTTP mode uses OAuth by default. Set the externally reachable issuer URL when using a tunnel:
+HTTP mode listens on loopback and uses OAuth by default. Follow the [HTTP safety checklist](clients.md#http-safety) before creating a tunnel. Set its HTTPS origin as the issuer:
 
 ```powershell
 $env:BRIDGE_PUBLIC_URL="https://your-tunnel.example.com"
@@ -180,7 +180,8 @@ See [clients.md](clients.md) for connector setup.
 
 - Repository paths are confined to the selected repository.
 - Read/search paths exclude secret-bearing content.
-- Code mutations create rollback snapshots.
+- Code mutations create rollback snapshots. Keep `.ai-bridge/` private: it can hold file contents and OAuth credentials.
+- Validation runs repository code with the bridge user’s permissions. The command allowlist is not a sandbox; use only trusted checkouts, and review changes to scripts before running them.
 - Git commits reject sensitive staged paths.
 - Arbitrary shell is opt-in.
 - Audit logging stores metadata only (tool/repository/status/duration/result size/error), not source patches or full tool arguments.

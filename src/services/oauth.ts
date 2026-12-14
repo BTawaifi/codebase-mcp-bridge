@@ -6,6 +6,7 @@ import type { Response } from "express";
 import type { OAuthClientInformationFull, OAuthTokenRevocationRequest, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { OAuthRegisteredClientsStore } from "@modelcontextprotocol/sdk/server/auth/clients.js";
 import type { AuthorizationParams, OAuthServerProvider } from "@modelcontextprotocol/sdk/server/auth/provider.js";
+import { InvalidTokenError } from "@modelcontextprotocol/sdk/server/auth/errors.js";
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 
 const DEFAULT_SCOPES = ["mcp:read", "mcp:write"];
@@ -39,6 +40,7 @@ export class InMemoryOAuthProvider implements OAuthServerProvider {
   private readonly refreshTokens = new Map<string, TokenRecord>();
   private readonly clients = new Map<string, OAuthClientInformationFull>();
   private readonly statePath: string;
+  private pendingSave = Promise.resolve();
 
   constructor(
     private readonly issuerUrl: URL,
@@ -107,7 +109,7 @@ export class InMemoryOAuthProvider implements OAuthServerProvider {
 
   async verifyAccessToken(token: string): Promise<AuthInfo> {
     const record = this.accessTokens.get(token);
-    if (!record || record.expiresAt < Date.now()) throw new Error("Invalid access token");
+    if (!record || record.expiresAt < Date.now()) throw new InvalidTokenError("Invalid access token");
     return {
       token,
       clientId: record.clientId,
@@ -152,23 +154,68 @@ export class InMemoryOAuthProvider implements OAuthServerProvider {
   }
 
   private loadState(): void {
+    let raw: string;
     try {
-      const parsed = JSON.parse(fs.readFileSync(this.statePath, "utf8")) as OAuthState;
-      for (const client of parsed.clients ?? []) this.clients.set(client.client_id, client);
-      for (const [token, record] of Object.entries(parsed.accessTokens ?? {})) this.accessTokens.set(token, record);
-      for (const [token, record] of Object.entries(parsed.refreshTokens ?? {})) this.refreshTokens.set(token, record);
+      raw = fs.readFileSync(this.statePath, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw new Error("Unable to read persisted OAuth state.", { cause: error });
+    }
+
+    try {
+      const parsed = JSON.parse(raw) as OAuthState;
+      if (!parsed || !Array.isArray(parsed.clients) ||
+          !isRecord(parsed.accessTokens) || !isRecord(parsed.refreshTokens) ||
+          !parsed.clients.every(client => client && typeof client.client_id === "string") ||
+          !Object.values(parsed.accessTokens).every(isTokenRecord) ||
+          !Object.values(parsed.refreshTokens).every(isTokenRecord)) {
+        throw new Error("Invalid OAuth state structure.");
+      }
+      for (const client of parsed.clients) this.clients.set(client.client_id, client);
+      for (const [token, record] of Object.entries(parsed.accessTokens)) this.accessTokens.set(token, record);
+      for (const [token, record] of Object.entries(parsed.refreshTokens)) this.refreshTokens.set(token, record);
     } catch {
-      // Fresh bridge state.
+      // Do not include JSON syntax errors, which may quote stored secrets.
+      throw new Error("Persisted OAuth state is invalid; refusing to overwrite it.");
     }
   }
 
-  private async saveState(): Promise<void> {
-    await fsp.mkdir(path.dirname(this.statePath), { recursive: true });
-    const state: OAuthState = {
-      clients: [...this.clients.values()],
-      accessTokens: Object.fromEntries(this.accessTokens),
-      refreshTokens: Object.fromEntries(this.refreshTokens)
-    };
-    await fsp.writeFile(this.statePath, JSON.stringify(state, null, 2), "utf8");
+  private saveState(): Promise<void> {
+    const write = this.pendingSave.then(async () => {
+      const dir = path.dirname(this.statePath);
+      await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
+      const state: OAuthState = {
+        clients: [...this.clients.values()],
+        accessTokens: Object.fromEntries(this.accessTokens),
+        refreshTokens: Object.fromEntries(this.refreshTokens)
+      };
+      const temporaryPath = path.join(dir, ".oauth-" + crypto.randomUUID() + ".tmp");
+      try {
+        const file = await fsp.open(temporaryPath, "wx", 0o600);
+        try {
+          await file.writeFile(JSON.stringify(state, null, 2), "utf8");
+          await file.sync();
+        } finally {
+          await file.close();
+        }
+        await fsp.rename(temporaryPath, this.statePath);
+      } finally {
+        await fsp.rm(temporaryPath, { force: true }).catch(() => {});
+      }
+    });
+    // A failed write rejects its caller but must not poison the queue.
+    this.pendingSave = write.catch(() => {});
+    return write;
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isTokenRecord(value: unknown): value is TokenRecord {
+  return isRecord(value) && typeof value.clientId === "string" &&
+    Array.isArray(value.scopes) && value.scopes.every(scope => typeof scope === "string") &&
+    typeof value.expiresAt === "number" && Number.isFinite(value.expiresAt) &&
+    (value.resource === undefined || typeof value.resource === "string");
 }
