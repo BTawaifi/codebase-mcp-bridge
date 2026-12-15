@@ -1,59 +1,44 @@
 # Codebase MCP Bridge
 
+**A TypeScript MCP server that lets coding agents work on a repository without giving them unrestricted shell access.** Built and maintained by [Boutros Tawaifi](https://github.com/BTawaifi).
+
 [![CI on main](https://github.com/BTawaifi/codebase-mcp-bridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BTawaifi/codebase-mcp-bridge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Scoped repo tools for coding agents. No unrestricted shell by default.**
+[Quick start](#quick-start) · [Evaluation evidence](docs/evaluations.md) · [Agent eval harness](evals/agent-task/) · [Tool reference](docs/reference.md)
 
-Give coding agents a focused set of [MCP](https://modelcontextprotocol.io) tools to search a repository, make a patch, and run checks you approve. The bridge handles the repository boundaries, output limits, and rollback; your agent decides what to do next. No bundled prompts, required workflows, or model API key.
+## What I built
 
-[Quick start](#quick-start) · [Client setup](docs/clients.md) · [Tool reference](docs/reference.md) · [Reproduce the benchmarks](docs/evaluations.md)
+Coding agents need enough access to search, edit and test a codebase. I built the Bridge so those capabilities can be granted separately: a repository boundary, a bounded set of tools, and a short list of validation commands instead of an unrestricted terminal.
 
-## Smaller responses and batched searches
+`Coding agent → MCP server → trusted repo · reversible edits · approved checks`
 
-Batch up to ten searches in a single call. Compatible literal queries share one fresh ripgrep scan per glob, including queries without a glob. Regex and context queries still work through their own path. Identical inputs in one batch share execution while keeping their original result slots and counting separately toward the output cap. There is no persistent search-result cache.
+- **Control what the agent can do.** The operator chooses trusted workspaces and validation commands. Local clients use stdio; remote clients can use OAuth-protected Streamable HTTP. High-risk commands are off by default.
+- **Protect work the agent didn't write.** Mutations record rollback snapshots. Before restoring a snapshot, the Bridge checks whether the affected files still match the post-edit state. A newer edit stops automatic rollback.
+- **Keep tool output useful.** Compatible searches share a ripgrep scan; repeated ranges share a file read within a request. Clients can request paths only or plain-text reads when they don't need the JSON metadata.
 
-If your client only needs the useful payload, opt into compact JSON with `compact: true`, file paths with `pathsOnly: true` on a file-discovery query, or plain text with `textOnly: true` on a single-file read. Existing clients keep the default JSON response. See the [request examples and limits](docs/reference.md#response-formats).
+## The strongest proof: the test caught data loss
 
-| Six searches through local MCP | Median before → after | p95 before → after |
-| --- | ---: | ---: |
-| 120 files, no glob | 82 → 35 ms | 99 → 41 ms |
-| 3,000 files, no glob | **292 → 76 ms** | **327 → 87 ms** |
-| 3,000 files, mixed globs | 335 → 101 ms | 464 → 130 ms |
+An older build could roll back its own patch by overwriting a human edit made afterward. The regression workflow applies an agent patch, makes a separate human edit, attempts rollback, and checks that the human edit survives. The older build failed; the updated build refused the stale rollback and still passed ordinary rollback. [See the runnable workflow and evidence](docs/evaluations.md).
 
-These are local Windows measurements on generated fixtures, compared with the previous bridge build. Each workload used 24 interleaved A/B pairs and checked that the full result matched. Already-batched searches with a shared glob stayed around 33 ms on the 120-file fixture. This compares two Bridge builds, not Bridge against direct local ripgrep, and does not measure model inference. See the [evaluation report](docs/evaluations.md) for controls, limitations, and the benchmark command.
+| Evidence | Result |
+| --- | --- |
+| Search batching | Six searches over 3,000 synthetic files: **292 → 76 ms median** and **327 → 87 ms p95**, with matching results across 24 paired Windows runs. This compares two Bridge builds, not Bridge versus native ripgrep. |
+| Smaller tool responses | The same 23 fixture reads returned **37% fewer response bytes** in plain-text mode than in compact JSON, with identical file contents. [Replay receipt](docs/eval-evidence/read-replay.json) |
+| Release checks | [The verified release](https://github.com/BTawaifi/codebase-mcp-bridge/pull/12) passed **112 tests and 6 compiled MCP workflows** on Linux and Windows. |
 
-## Guardrails that do real work
+The [paired-agent eval](evals/agent-task/) grades final answers and changed files against an independent rubric. In the [recorded plain-text trial](docs/eval-evidence/paired-text-receipt.json), both arms passed **3/3**; the Bridge used 32 calls versus 34 for local tools, but returned more text. The fixtures are synthetic. None of these results measures billed model tokens, model latency, or adoption.
 
-- **Rollback respects newer edits.** A patch snapshots the affected files. If you edit one afterward, rollback refuses to overwrite it. The evaluation checks both exact restoration and preservation of a newer edit.
-- **Agents only see workspaces you trust.** The operator grants repository access through the CLI. Search filters secret-bearing files, and reads can redact recognized secret patterns. Treat filtering as a safeguard, not a substitute for keeping secrets out of agent workspaces.
-- **Validation is allowlisted.** Run configured project checks without handing the model an unrestricted shell. Those checks still execute with the bridge process's permissions; this is **not** a sandbox.
-- **Output stays bounded.** Batched searches and file reads have server-side limits, file discovery is paginated, and the bridge tells you when output is truncated or capped.
-- **Local first, HTTP when needed.** Use stdio for local clients or Streamable HTTP with OAuth. High-risk tools remain blocked over HTTP unless the operator explicitly enables them.
+## Project milestones
 
+**First recorded implementation: October 14, 2026.** The [original commit](https://github.com/BTawaifi/codebase-mcp-bridge/commit/9e216fe32479c5e87abc29fd3f488d5371f968df) already contains the MCP server for repository search, file edits, Git, and validation. The milestones below cover the December hardening and evaluation work.
 
-## Tools
+1. **Hardened rollback and OAuth.** Added post-edit verification and hardened local OAuth storage. [Commit](https://github.com/BTawaifi/codebase-mcp-bridge/commit/8fdf99b86d078ee50e357c1a97d529bd7b5f70ea)
+2. **Made the claims reproducible.** Added compiled MCP workflow checks, a fixed latency comparison and an offline cost calculator. [Commit](https://github.com/BTawaifi/codebase-mcp-bridge/commit/a74f9856e9374ae98fc3e2630f00a60c91a3be35)
+3. **Reduced redundant search work.** Reused scans across compatible requests, including mixed batches. [Commit](https://github.com/BTawaifi/codebase-mcp-bridge/commit/f0164fcd934dc91ab415c612b845826259f143d9)
+4. **Shipped the candidate with receipts.** Merged compatibility fixes, opt-in response formats and the paired agent harness after the Linux and Windows checks passed. [Release PR](https://github.com/BTawaifi/codebase-mcp-bridge/pull/12)
 
-| Group | Tools | Notes |
-|---|---|---|
-| Workspace | `workspace.list`, `workspace.status` | `workspaceId` is optional; defaults to the repo the server started in |
-| Code | `code.search`, `code.read`, `code.symbols`, `code.references` | Text/regex search and file globbing; incremental lexical symbol cache. `code.references` is explicitly *low-confidence lexical*, not an LSP graph. |
-| Edits | `code.patch`, `code.write`, `code.delete`, `code.rollback` | All mutations snapshot for rollback |
-| Git | `git.status`, `git.diff`, `git.commit`, `git.push` | `git.commit` can stage and commit only given paths. An invalid diff base fails instead of silently picking another. `git.push` is treated as high risk. |
-| Validation | `validation.run`, `command.run` | Allowlisted checks; `command.run` is an opt-in, time- and output-bounded escape hatch |
-
-Typical small fix: `code.search` → `code.read` → `code.patch` → `validation.run`.
-
-## Evaluations
-
-Run the functional workflows with `npm run build && npm run eval`. The [evaluation report](docs/evaluations.md) covers rollback and local tool latency.
-
-The [paired agent evaluation](evals/agent-task/) and [recorded receipts](docs/eval-evidence/) use synthetic repositories, not production data:
-
-- **[Matched read replay](docs/eval-evidence/read-replay.json):** On the same 23 reads, plain text returned 3,377 bytes versus 5,373 for compact JSON (37% fewer). Its content matched direct local reads exactly.
-- **[Fresh agent pair with plain-text reads](docs/eval-evidence/paired-text-receipt.json):** Both arms passed all three held-out tasks. Bridge used 32 calls and returned 11,811 bytes; the direct local-tools arm used 34 calls and returned 10,958 bytes. The pair is small and agents chose different calls, so it does not isolate the effect of response formatting.
-
-These are decoded response bytes and tool-call counts, not measured model tokens, cost, end-to-end model latency, or evidence of adoption.
+**Implementation:** TypeScript, Node.js, MCP SDK, ripgrep, Git, Express/OAuth and GitHub Actions. The Bridge is not a process sandbox. Approved checks still run with the Bridge process's permissions, and secret filtering is a safeguard rather than a guarantee.
 
 ## Quick start
 
