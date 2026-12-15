@@ -1,0 +1,60 @@
+{
+  "repository": "honojs/hono@v4.6.0",
+  "commit": "73ff6c0e82d66468e28ed439481220f56ab03882",
+  "trackedFiles": 424,
+  "platform": "linux v22.23.5",
+  "runs": 21,
+  "questions": [
+    "class Hono",
+    "getPath",
+    "HTTPException",
+    "setCookie",
+    "compose(",
+    "validator("
+  ],
+  "shell": {
+    "toolCalls": 12,
+    "responseBytes": 19629,
+    "medianMs": 56.1,
+    "matchesReturned": [
+      5,
+      48,
+      70,
+      30,
+      20,
+      42
+    ]
+  },
+  "bridgeJson": {
+    "toolCalls": 2,
+    "responseBytes": 29245,
+    "medianMs": 39.5,
+    "matchesReturned": [
+      5,
+      48,
+      70,
+      30,
+      20,
+      42
+    ]
+  },
+  "bridgeLines": {
+    "toolCalls": 2,
+    "responseBytes": 20677,
+    "medianMs": 40.2,
+    "matchesReturned": [
+      5,
+      48,
+      70,
+      30,
+      20,
+      42
+    ]
+  },
+  "sameFirstHits": true,
+  "notes": [
+    "Shell timings include starting one rg or sed process per call; Bridge timings use a warm MCP server and include JSON-RPC over stdio.",
+    "Bytes are tool output text the model would read, not billed model tokens.",
+    "Bridge search results are bounded per query; compare matchesReturned before reading anything into the byte totals."
+  ]
+}

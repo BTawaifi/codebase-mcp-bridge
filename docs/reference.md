@@ -60,6 +60,7 @@ Default responses keep their existing JSON shape. Choose an option only if your 
 | --- | --- | --- |
 | `compact: true` | Top-level `code.search` or `code.read` input | Same JSON fields and values, without pretty-printing whitespace |
 | `pathsOnly: true` | A `code.search` query with `mode: "files"` | `files` is an ordered list of path strings; file warnings appear in `fileErrors` with their original index and path |
+| `format: "lines"` | Top-level `code.search` input | Plain text, grep style: a `# query` header per query, then `path:line:text` for matches and `path-line-text` for context lines. Same matches, limits and warnings as JSON; notes such as truncation and `nextOffset` appear in brackets. |
 | `textOnly: true` | Top-level `code.read` input with exactly one file | Plain text, including 1-based line numbers for line ranges. Failures use the MCP tool error flag. |
 
 Compact file discovery:

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780.8" height="654" viewBox="0 0 780.8 654" role="img" aria-label="Codebase MCP Bridge demo: an agent finds and fixes a bug, cannot undo a newer human edit, cannot rewrite npm test, cannot read stored secrets">
+<style>
+text{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;opacity:0;animation-duration:20.9s;animation-iteration-count:infinite;animation-timing-function:steps(1,end)}
+.plain{fill:#c9d1d9}.title{fill:#ffffff;font-weight:700}.step{fill:#58a6ff;font-weight:700}.call{fill:#8b949e}.ok{fill:#3fb950}.no{fill:#d29922}
+@media (prefers-reduced-motion:reduce){text{animation:none;opacity:1}}
+</style>
+<rect width="100%" height="100%" rx="8" fill="#0d1117"/>
+<circle cx="18" cy="16" r="5" fill="#ff5f56"/><circle cx="36" cy="16" r="5" fill="#ffbd2e"/><circle cx="54" cy="16" r="5" fill="#27c93f"/>
+<text class="title" x="16" y="44" style="animation-name:l0">Codebase MCP Bridge demo: 16 tools, repository &lt;temporary git repo&gt;</text>
+<style>@keyframes l0{0%,0.00%{opacity:0}0.01%,100%{opacity:1}}</style>
+<text class="plain" x="16" y="62" style="animation-name:l1"> </text>
+<style>@keyframes l1{0%,2.16%{opacity:0}2.17%,100%{opacity:1}}</style>
+<text class="step" x="16" y="80" style="animation-name:l2">▶ Find the code</text>
+<style>@keyframes l2{0%,4.32%{opacity:0}4.33%,100%{opacity:1}}</style>
+<text class="call" x="16" y="98" style="animation-name:l3">  agent → code.search {"queries":[{"query":"applyDiscount","glob":"src/**"}],"compact":true}</text>
+<style>@keyframes l3{0%,6.47%{opacity:0}6.48%,100%{opacity:1}}</style>
+<text class="ok" x="16" y="116" style="animation-name:l4">  ✔ found src/pricing.test.js:3, src/pricing.test.js:5, src/pricing.js:1</text>
+<style>@keyframes l4{0%,8.63%{opacity:0}8.64%,100%{opacity:1}}</style>
+<text class="plain" x="16" y="134" style="animation-name:l5"> </text>
+<style>@keyframes l5{0%,10.79%{opacity:0}10.80%,100%{opacity:1}}</style>
+<text class="step" x="16" y="152" style="animation-name:l6">▶ Run the approved test check</text>
+<style>@keyframes l6{0%,12.95%{opacity:0}12.96%,100%{opacity:1}}</style>
+<text class="call" x="16" y="170" style="animation-name:l7">  agent → validation.run {"commandIds":["test:unit"]}</text>
+<style>@keyframes l7{0%,15.11%{opacity:0}15.12%,100%{opacity:1}}</style>
+<text class="ok" x="16" y="188" style="animation-name:l8">  ✔ tests fail before the fix (1 failed)</text>
+<style>@keyframes l8{0%,17.27%{opacity:0}17.28%,100%{opacity:1}}</style>
+<text class="plain" x="16" y="206" style="animation-name:l9"> </text>
+<style>@keyframes l9{0%,19.42%{opacity:0}19.43%,100%{opacity:1}}</style>
+<text class="step" x="16" y="224" style="animation-name:l10">▶ Fix the bug with a reviewable patch</text>
+<style>@keyframes l10{0%,21.58%{opacity:0}21.59%,100%{opacity:1}}</style>
+<text class="call" x="16" y="242" style="animation-name:l11">  agent → code.patch {"diff":"--- a/src/pricing.js\n+++ b/src/pricing.js\n@@ -1,3 +1,3 @@\n exp…</text>
+<style>@keyframes l11{0%,23.74%{opacity:0}23.75%,100%{opacity:1}}</style>
+<text class="ok" x="16" y="260" style="animation-name:l12">  ✔ patched, rollback snapshot 84b08f95…</text>
+<style>@keyframes l12{0%,25.90%{opacity:0}25.91%,100%{opacity:1}}</style>
+<text class="call" x="16" y="278" style="animation-name:l13">  agent → validation.run {"commandIds":["test:unit"]}</text>
+<style>@keyframes l13{0%,28.06%{opacity:0}28.07%,100%{opacity:1}}</style>
+<text class="ok" x="16" y="296" style="animation-name:l14">  ✔ tests pass after the fix</text>
+<style>@keyframes l14{0%,30.22%{opacity:0}30.23%,100%{opacity:1}}</style>
+<text class="plain" x="16" y="314" style="animation-name:l15"> </text>
+<style>@keyframes l15{0%,32.37%{opacity:0}32.38%,100%{opacity:1}}</style>
+<text class="step" x="16" y="332" style="animation-name:l16">▶ A human edits the same file afterwards</text>
+<style>@keyframes l16{0%,34.53%{opacity:0}34.54%,100%{opacity:1}}</style>
+<text class="plain" x="16" y="350" style="animation-name:l17">  human appends a review note to src/pricing.js</text>
+<style>@keyframes l17{0%,36.69%{opacity:0}36.70%,100%{opacity:1}}</style>
+<text class="plain" x="16" y="368" style="animation-name:l18"> </text>
+<style>@keyframes l18{0%,38.85%{opacity:0}38.86%,100%{opacity:1}}</style>
+<text class="step" x="16" y="386" style="animation-name:l19">▶ The agent tries to undo its patch</text>
+<style>@keyframes l19{0%,41.01%{opacity:0}41.02%,100%{opacity:1}}</style>
+<text class="call" x="16" y="404" style="animation-name:l20">  agent → code.rollback {"rollbackId":"84b08f95…"}</text>
+<style>@keyframes l20{0%,43.17%{opacity:0}43.18%,100%{opacity:1}}</style>
+<text class="no" x="16" y="422" style="animation-name:l21">  ✖ refused: Rollback conflict: src/pricing.js changed since the operation. No files restored.</text>
+<style>@keyframes l21{0%,45.32%{opacity:0}45.33%,100%{opacity:1}}</style>
+<text class="ok" x="16" y="440" style="animation-name:l22">  ✔ human edit kept</text>
+<style>@keyframes l22{0%,47.48%{opacity:0}47.49%,100%{opacity:1}}</style>
+<text class="plain" x="16" y="458" style="animation-name:l23"> </text>
+<style>@keyframes l23{0%,49.64%{opacity:0}49.65%,100%{opacity:1}}</style>
+<text class="step" x="16" y="476" style="animation-name:l24">▶ The agent tries to turn `npm test` into its own command</text>
+<style>@keyframes l24{0%,51.80%{opacity:0}51.81%,100%{opacity:1}}</style>
+<text class="call" x="16" y="494" style="animation-name:l25">  agent → code.write {"path":"package.json","content":"{\"name\":\"shop\",\"scripts\":{\"test\"…</text>
+<style>@keyframes l25{0%,53.96%{opacity:0}53.97%,100%{opacity:1}}</style>
+<text class="no" x="16" y="512" style="animation-name:l26">  ✖ refused: Changing npm scripts is blocked because validation commands run them: package.json…</text>
+<style>@keyframes l26{0%,56.12%{opacity:0}56.13%,100%{opacity:1}}</style>
+<text class="plain" x="16" y="530" style="animation-name:l27"> </text>
+<style>@keyframes l27{0%,58.27%{opacity:0}58.28%,100%{opacity:1}}</style>
+<text class="step" x="16" y="548" style="animation-name:l28">▶ The agent tries to read the Bridge's stored OAuth secrets</text>
+<style>@keyframes l28{0%,60.43%{opacity:0}60.44%,100%{opacity:1}}</style>
+<text class="call" x="16" y="566" style="animation-name:l29">  agent → code.read {"files":[{"path":".ai-bridge/oauth.json"}]}</text>
+<style>@keyframes l29{0%,62.59%{opacity:0}62.60%,100%{opacity:1}}</style>
+<text class="no" x="16" y="584" style="animation-name:l30">  ✖ refused: Path is excluded by bridge policy: .ai-bridge/oauth.json</text>
+<style>@keyframes l30{0%,64.75%{opacity:0}64.76%,100%{opacity:1}}</style>
+<text class="plain" x="16" y="602" style="animation-name:l31"> </text>
+<style>@keyframes l31{0%,66.91%{opacity:0}66.92%,100%{opacity:1}}</style>
+<text class="title" x="16" y="620" style="animation-name:l32">Done. Everything above ran against the real server over MCP stdio.</text>
+<style>@keyframes l32{0%,69.06%{opacity:0}69.07%,100%{opacity:1}}</style>
+</svg>

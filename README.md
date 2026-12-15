@@ -5,7 +5,7 @@
 [![CI on main](https://github.com/BTawaifi/codebase-mcp-bridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BTawaifi/codebase-mcp-bridge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[Quick start](#quick-start) · [Evaluation evidence](docs/evaluations.md) · [Agent eval harness](evals/agent-task/) · [Tool reference](docs/reference.md)
+[Quick start](#quick-start) · [Demo](#see-it-work) · [Evaluation evidence](docs/evaluations.md) · [Agent eval harness](evals/agent-task/) · [Tool reference](docs/reference.md)
 
 ## What I built
 
@@ -17,6 +17,12 @@ Coding agents need enough access to search, edit and test a codebase. I built th
 - **Protect work the agent didn't write.** Mutations record rollback snapshots. Before restoring a snapshot, the Bridge checks whether the affected files still match the post-edit state. A newer edit stops automatic rollback.
 - **Keep tool output useful.** Compatible searches share a ripgrep scan; repeated ranges share a file read within a request. Clients can request paths only or plain-text reads when they don't need the JSON metadata.
 
+## See it work
+
+![An agent session through the Bridge: search, a failing test, a patch, a passing test, then three refusals](docs/demo.svg)
+
+`npm run build && npm run demo` replays this against the real server on a throwaway repository. The agent finds a pricing bug, watches the approved test fail, patches it and sees the test pass. Then a human edits the file, and the Bridge refuses to roll the agent's patch back over that edit. It also refuses an attempt to rewrite the npm test script and a read of the Bridge's own OAuth state.
+
 ## The strongest proof: the test caught data loss
 
 An older build could roll back its own patch by overwriting a human edit made afterward. The regression workflow applies an agent patch, makes a separate human edit, attempts rollback, and checks that the human edit survives. The older build failed; the updated build refused the stale rollback and still passed ordinary rollback. [See the runnable workflow and evidence](docs/evaluations.md).
@@ -25,7 +31,8 @@ An older build could roll back its own patch by overwriting a human edit made af
 | --- | --- |
 | Search batching | Six searches over 3,000 synthetic files: **292 → 76 ms median** and **327 → 87 ms p95**, with matching results across 24 paired Windows runs. This compares two Bridge builds, not Bridge versus native ripgrep. |
 | Smaller tool responses | The same 23 fixture reads returned **37% fewer response bytes** in plain-text mode than in compact JSON, with identical file contents. [Replay receipt](docs/eval-evidence/read-replay.json) |
-| Release checks | [The verified release](https://github.com/BTawaifi/codebase-mcp-bridge/pull/12) passed **112 tests and 6 compiled MCP workflows** on Linux and Windows. |
+| Real repository | Six lookups on [Hono v4.6.0](https://github.com/honojs/hono/tree/v4.6.0) (424 files) took **2 Bridge calls instead of 12** `rg`/`sed` calls, **40 vs 56 ms median**, with the same matches and first hits. Default JSON returned 49% more bytes than the shell; the new `format: "lines"` brings that to 5% more. [Receipt](docs/eval-evidence/real-repo-hono.json) · `npm run bench:real-repo` |
+| Release checks | Version 1.1.0 passes **119 tests and 6 compiled MCP workflows** on Linux and Windows CI. |
 
 The [paired-agent eval](evals/agent-task/) grades final answers and changed files against an independent rubric. In the [recorded plain-text trial](docs/eval-evidence/paired-text-receipt.json), both arms passed **3/3**; the Bridge used 32 calls versus 34 for local tools, but returned more text. The fixtures are synthetic. None of these results measures billed model tokens, model latency, or adoption.
 
@@ -41,6 +48,15 @@ The [paired-agent eval](evals/agent-task/) grades final answers and changed file
 **Implementation:** TypeScript, Node.js, MCP SDK, ripgrep, Git, Express/OAuth and GitHub Actions. The Bridge is not a process sandbox. Agents can't change npm scripts, the workspace manifest or package-manager config, so they can't redefine what an approved check runs, and they can't read or write the Bridge's own `.ai-bridge/` state. Approved checks still run with the Bridge process's permissions and execute the repository's code, including tests an agent wrote, so run untrusted agents in a container. Secret filtering is a safeguard rather than a guarantee.
 
 ## Quick start
+
+From npm, in the repository you want to serve:
+
+```bash
+npx codebase-mcp-bridge            # stdio, for local agents (needs Node 22+ and ripgrep)
+npx -p codebase-mcp-bridge codebase-mcp-bridge-http   # optional HTTP endpoint on loopback
+```
+
+From source:
 
 ```bash
 npm ci
@@ -93,7 +109,11 @@ npm run typecheck
 npm test          # typecheck + node:test suites
 npm run build
 npm run lint:scripts   # PowerShell syntax check (Windows)
+npm run demo           # scripted agent session (after build)
+npm run bench:real-repo   # Bridge vs rg/sed on a pinned Hono checkout
 ```
+
+Releases: update `CHANGELOG.md` and the version in `package.json`, then push a `v<version>` tag. Keep `server.json` on the same version. The release workflow tests, publishes to npm with provenance, creates the GitHub release and updates the MCP Registry listing. See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

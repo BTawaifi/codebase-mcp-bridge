@@ -1,4 +1,5 @@
 import path from "node:path";
+import { createRequire } from "node:module";
 import * as z from "zod/v4";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { AuditService } from "./services/audit.js";
@@ -10,6 +11,9 @@ import { SecurityService } from "./services/security.js";
 import { WorkspaceService } from "./services/workspaces.js";
 import { COMMAND_IDS } from "./config/commands.js";
 import { MAX_SEARCH_RESULTS } from "./config/allowlist.js";
+
+// Works from both src/ (tsx) and dist/ (compiled): package.json is one level up.
+const PACKAGE_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
 
 export type BridgeServices = {
   repoRoot: string;
@@ -91,7 +95,7 @@ const validationArgumentSchema = z.string().min(1).max(512).refine(
 
 export function createBridgeServer(startupServices: BridgeServices): McpServer {
   const server = new McpServer(
-    { name: "codebase-mcp-bridge", version: "1.0.0" },
+    { name: "codebase-mcp-bridge", version: PACKAGE_VERSION },
     { capabilities: { logging: {} } },
   );
 
@@ -190,15 +194,16 @@ export function createBridgeServer(startupServices: BridgeServices): McpServer {
   server.registerTool(
     "code.search",
     {
-      description: "Batch literal/regex searches and file discovery. Set compact: true for the same JSON without formatting whitespace. Results and total output are bounded.",
+      description: "Batch literal/regex searches and file discovery. Set compact: true for the same JSON without formatting whitespace, or format: \"lines\" for grep-style `path:line:text` lines under one `# query` header per query. Results and total output are bounded.",
       inputSchema: {
         workspaceId: workspaceIdSchema.optional(),
         queries: z.array(searchQuerySchema).min(1).max(10),
         compact: z.boolean().optional(),
+        format: z.enum(["json", "lines"]).optional().describe("json (default) or lines: plain grep-style text with the same matches, limits and warnings, in fewer bytes."),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    (args) => audited("code.search", args, async ({ queries, compact }, target) => {
+    (args) => audited("code.search", args, async ({ queries, compact, format }, target) => {
       async function searchOne(query: typeof queries[number]) {
         try {
           if (query.mode === "files") {
@@ -303,6 +308,7 @@ export function createBridgeServer(startupServices: BridgeServices): McpServer {
           ? [{ index, path: row.path, error: row.error }] : []);
         return { ...entry, files: entry.files.map((row) => row.path), ...(fileErrors.length ? { fileErrors } : {}) };
       });
+      if (format === "lines") return formatSearchLines(output, outputLimited);
       return JSON.stringify({ results: output, ...(outputLimited ? { outputLimited: true } : {}) }, null, compact ? 0 : 2);
     }),
   );
@@ -645,6 +651,49 @@ function asObject(value: string): Record<string, unknown> {
   return parsed && typeof parsed === "object" && !Array.isArray(parsed)
     ? parsed as Record<string, unknown>
     : { value: parsed };
+}
+
+/**
+ * Render search results as grep-style text: one `# query` header per query,
+ * then `path:line:text` for each match and `path-line-text` for context lines.
+ * Warnings that the JSON form carries as fields become bracketed notes, so the
+ * two formats report the same matches, limits and errors.
+ */
+function formatSearchLines(results: unknown[], outputLimited: boolean): string {
+  const out: string[] = [];
+  for (const result of results) {
+    const entry = (result ?? {}) as Record<string, unknown>;
+    const notes: string[] = [];
+    if (entry.mode === "files") notes.push("files");
+    if (entry.truncated) notes.push("truncated");
+    if (entry.outputLimited) notes.push("output limited");
+    if (entry.skipped) notes.push(`skipped ${JSON.stringify(entry.skipped)}`);
+    if (entry.nextOffset !== undefined && entry.nextOffset !== null) notes.push(`nextOffset ${String(entry.nextOffset)}`);
+    out.push(`# ${String(entry.query)}${notes.length ? ` [${notes.join("; ")}]` : ""}`);
+    if (typeof entry.error === "string") {
+      out.push(`[error] ${entry.error}`);
+      continue;
+    }
+    if (Array.isArray(entry.files)) {
+      for (const row of entry.files) out.push(typeof row === "string" ? row : String((row as { path?: unknown }).path));
+      if (Array.isArray(entry.fileErrors)) for (const row of entry.fileErrors) out.push(`[error] ${JSON.stringify(row)}`);
+      continue;
+    }
+    const matches = Array.isArray(entry.matches) ? entry.matches : [];
+    if (matches.length === 0) out.push("[no matches]");
+    for (const raw of matches) {
+      const match = raw as { path?: unknown; line?: unknown; text?: unknown; textTruncated?: unknown; context?: { before?: unknown[]; after?: unknown[] } };
+      const contextLine = (row: unknown) => {
+        const item = row as { line?: unknown; text?: unknown };
+        out.push(`${String(match.path)}-${String(item.line)}-${String(item.text ?? "")}`);
+      };
+      for (const row of match.context?.before ?? []) contextLine(row);
+      out.push(`${String(match.path)}:${String(match.line)}:${String(match.text ?? "")}${match.textTruncated ? " [line truncated]" : ""}`);
+      for (const row of match.context?.after ?? []) contextLine(row);
+    }
+  }
+  if (outputLimited) out.push("[output limited: narrow the queries or lower maxMatches]");
+  return out.join("\n");
 }
 
 function compactSearchResult(value: string): Record<string, unknown> {
