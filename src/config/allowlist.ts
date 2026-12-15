@@ -29,6 +29,8 @@ export const DEFAULT_INCLUDE_GLOBS = [
 ];
 
 export const DEFAULT_EXCLUDE_GLOBS = [
+  // The bridge's own state: OAuth clients and tokens, rollback copies, audit log.
+  "**/.ai-bridge/**",
   "**/node_modules/**",
   "**/.git/**",
   "**/dist/**",

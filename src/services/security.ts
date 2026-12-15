@@ -18,6 +18,7 @@ function secretPatterns(): Array<[string, RegExp]> {
 }
 
 const SENSITIVE_MUTATION_GLOBS = [
+  "**/.ai-bridge/**",
   "**/.git/**",
   "**/.env",
   "**/.env.*",
@@ -29,10 +30,43 @@ const SENSITIVE_MUTATION_GLOBS = [
   "**/*.pfx",
 ];
 
+// Files that decide which commands validation.run executes, or how the package
+// manager runs them. An agent that could edit these could turn an approved check
+// such as `npm test` into any command it likes.
+const COMMAND_DEFINITION_GLOBS = [
+  "workspace.json",
+  "**/.npmrc",
+  "**/.yarnrc",
+  "**/.yarnrc.yml",
+  "**/.pnpmfile.cjs",
+];
+
 const compileGlobs = (globs: readonly string[]) => globs.map((glob) => new Minimatch(glob, { dot: true }));
 const readableExcluded = compileGlobs(DEFAULT_EXCLUDE_GLOBS);
 const indexableIncluded = compileGlobs(DEFAULT_INCLUDE_GLOBS);
 const mutationBlocked = compileGlobs(SENSITIVE_MUTATION_GLOBS);
+const commandDefinitionBlocked = compileGlobs(COMMAND_DEFINITION_GLOBS);
+
+function packageScripts(content: string | null): string {
+  if (content === null) return "null";
+  try {
+    const parsed = JSON.parse(content) as { scripts?: unknown };
+    return stableStringify(parsed?.scripts ?? null);
+  } catch {
+    // Unparseable package.json: treat it as a different script set so the edit
+    // can't slip through by breaking the JSON.
+    return `unparseable:${content}`;
+  }
+}
+
+function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b));
+    return `{${entries.map(([key, inner]) => `${JSON.stringify(key)}:${stableStringify(inner)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
 
 export class SecurityService {
   private readonly repoRoot: string;
@@ -92,6 +126,30 @@ export class SecurityService {
     if (mutationBlocked.some((glob) => glob.match(rel))) {
       throw new Error(`Path is blocked from mutation by bridge security policy: ${rel}`);
     }
+    if (commandDefinitionBlocked.some((glob) => glob.match(rel)) || this.isExplicitManifest(rel)) {
+      throw new Error(`Path defines validation commands and is blocked from mutation: ${rel}. Ask the operator to change it.`);
+    }
+  }
+
+  /**
+   * Allow ordinary package.json edits (dependencies, metadata) but refuse any
+   * change to its scripts, because validation.run executes them. `current` and
+   * `next` are the file contents, or null when the file is absent.
+   */
+  assertSafeMutationContent(relativePath: string, current: string | null, next: string | null): void {
+    const rel = relativePath.replaceAll("\\", "/");
+    if (path.posix.basename(rel) !== "package.json") return;
+    if (packageScripts(current) !== packageScripts(next)) {
+      throw new Error(`Changing npm scripts is blocked because validation commands run them: ${rel}. Ask the operator to change scripts.`);
+    }
+  }
+
+  private isExplicitManifest(rel: string): boolean {
+    const explicit = process.env.CODEBASE_MCP_WORKSPACE_MANIFEST?.trim();
+    if (!explicit) return false;
+    const explicitAbs = path.resolve(explicit);
+    const candidateAbs = path.resolve(this.repoRoot, rel);
+    return explicitAbs === candidateAbs;
   }
 
   isIndexable(relativePath: string): boolean {

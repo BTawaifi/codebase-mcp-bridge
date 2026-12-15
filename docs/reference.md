@@ -190,7 +190,7 @@ Relevant controls:
 | `BRIDGE_ALLOW_UNAUTHENTICATED_LOCAL` | `false` | Skip OAuth checks for local HTTP; does **not** bypass high-risk HTTP blocking |
 | `BRIDGE_REQUIRE_CLIENT_SECRET` | `true` | Require OAuth client secret |
 | `BRIDGE_SECURITY_STRICT` | `false` | Refuse startup when security warnings exist |
-| `BRIDGE_OAUTH_SETUP_SECRET` | unset | Protect dynamic client registration/authorization setup |
+| `BRIDGE_OAUTH_SETUP_SECRET` | unset | Protect dynamic client registration/authorization setup. Required when `BRIDGE_PUBLIC_URL` is not local |
 | `BRIDGE_ALLOW_HIGH_RISK_HTTP` | `false` | Opt in to high-risk/external-impact HTTP tools |
 | `BRIDGE_ENABLE_COMMAND_RUN` | `false` | Enable `command.run` |
 | `BRIDGE_MAX_COMMAND_OUTPUT_BYTES` | `50000` | Raw command output cap |

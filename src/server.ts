@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express from "express";
+import crypto from "node:crypto";
 import process from "node:process";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js";
@@ -16,6 +17,11 @@ const mcpUrl = new URL("/mcp", publicUrl);
 const allowUnauthenticatedLocal = process.env.BRIDGE_ALLOW_UNAUTHENTICATED_LOCAL === "true";
 const requireClientSecret = process.env.BRIDGE_REQUIRE_CLIENT_SECRET !== "false";
 const securityStrict = process.env.BRIDGE_SECURITY_STRICT === "true";
+if (!isLocalHost(publicUrl.hostname) && !process.env.BRIDGE_OAUTH_SETUP_SECRET?.trim()) {
+  // Authorization is approved without a consent screen, so open client
+  // registration on a public URL would let anyone who finds it obtain a token.
+  throw new Error("Refusing to start: BRIDGE_PUBLIC_URL is not local and BRIDGE_OAUTH_SETUP_SECRET is not set. Set a long random setup secret before exposing the bridge.");
+}
 const startupSecurityWarnings = getStartupSecurityWarnings({ publicUrl, allowUnauthenticatedLocal, requireClientSecret });
 if (securityStrict && startupSecurityWarnings.length > 0) {
   throw new Error(`Refusing to start in strict security mode: ${startupSecurityWarnings.join("; ")}`);
@@ -234,9 +240,15 @@ async function authenticateOAuthClient(body: Record<string, unknown>): Promise<O
 
 function setupSecretAllowed(req: any): boolean {
   const secret = process.env.BRIDGE_OAUTH_SETUP_SECRET?.trim();
-  if (!secret) return true;
+  if (!secret) return isLocalHost(publicUrl.hostname);
   const supplied = req.header?.("x-bridge-setup-secret") ?? req.query?.setup_secret ?? req.body?.setup_secret;
-  return supplied === secret;
+  return typeof supplied === "string" && constantTimeEqual(supplied, secret);
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
 }
 
 function oauthMetadata() {

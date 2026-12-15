@@ -42,7 +42,7 @@ The bridge publishes OAuth authorization-server and protected-resource metadata,
 - refresh tokens;
 - bearer-token MCP calls.
 
-To lock down registration, set `BRIDGE_OAUTH_SETUP_SECRET`. For a pre-registered client:
+Registration requires `BRIDGE_OAUTH_SETUP_SECRET` whenever `BRIDGE_PUBLIC_URL` is not local; without it the HTTP server refuses to start, because authorization is approved without a consent screen. For a pre-registered client:
 
 ```powershell
 $env:BRIDGE_OAUTH_SETUP_SECRET="choose-a-long-random-secret"

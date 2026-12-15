@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { exec } from "node:child_process";
@@ -76,6 +77,7 @@ export class PatchService {
     }
     if (stats.isDirectory()) throw new Error(`Refusing to delete a directory (not a file): ${relative}`);
     const existing = await fs.readFile(abs, "utf8");
+    this.security.assertSafeMutationContent(relative, existing, null);
     const rollbackId = await this.createRollbackSnapshot([{ path: relative, existed: true, content: existing, expectedSha256: null }]);
     await fs.rm(abs, { force: true, recursive: false });
     return `Deleted ${relative}. Rollback: ${rollbackId}`;
@@ -420,7 +422,10 @@ export class PatchService {
 
   private validateWrite(inputPath: string, content: string): void {
     const abs = this.security.resolveRepoPath(inputPath);
-    this.security.assertReadable(this.security.toRepoRelative(abs), Buffer.byteLength(content, "utf8"));
+    const relative = this.security.toRepoRelative(abs);
+    this.security.assertReadable(relative, Buffer.byteLength(content, "utf8"));
+    this.security.assertSafeMutationPath(relative);
+    this.security.assertSafeMutationContent(relative, readCurrentText(abs), content);
     const findings = this.security.scanForSecrets(content, this.security.toRepoRelative(abs));
     if (findings.length > 0) throw new Error(`Secret-like content detected in proposed ${inputPath}: ${findings.join(", ")}`);
   }
@@ -725,4 +730,13 @@ function applyHunkAt(sourceLines: string[], hunk: UnifiedDiffHunk, index: number
   }
 
   return applied;
+}
+
+function readCurrentText(abs: string): string | null {
+  try {
+    return readFileSync(abs, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
 }

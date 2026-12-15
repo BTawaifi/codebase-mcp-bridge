@@ -38,7 +38,7 @@ The [paired-agent eval](evals/agent-task/) grades final answers and changed file
 3. **Reduced redundant search work.** Reused scans across compatible requests, including mixed batches. [Commit](https://github.com/BTawaifi/codebase-mcp-bridge/commit/f0164fcd934dc91ab415c612b845826259f143d9)
 4. **Shipped the candidate with receipts.** Merged compatibility fixes, opt-in response formats and the paired agent harness after the Linux and Windows checks passed. [Release PR](https://github.com/BTawaifi/codebase-mcp-bridge/pull/12)
 
-**Implementation:** TypeScript, Node.js, MCP SDK, ripgrep, Git, Express/OAuth and GitHub Actions. The Bridge is not a process sandbox. Approved checks still run with the Bridge process's permissions, and secret filtering is a safeguard rather than a guarantee.
+**Implementation:** TypeScript, Node.js, MCP SDK, ripgrep, Git, Express/OAuth and GitHub Actions. The Bridge is not a process sandbox. Agents can't change npm scripts, the workspace manifest or package-manager config, so they can't redefine what an approved check runs, and they can't read or write the Bridge's own `.ai-bridge/` state. Approved checks still run with the Bridge process's permissions and execute the repository's code, including tests an agent wrote, so run untrusted agents in a container. Secret filtering is a safeguard rather than a guarantee.
 
 ## Quick start
 
@@ -61,7 +61,7 @@ Client setup (Codex, Cursor, Antigravity, ChatGPT connector over OAuth) is in [d
 | `BRIDGE_ALLOW_UNAUTHENTICATED_LOCAL` | `false` | Skip OAuth for local HTTP; does **not** unlock high-risk tools |
 | `BRIDGE_REQUIRE_CLIENT_SECRET` | `true` | Require an OAuth client secret |
 | `BRIDGE_SECURITY_STRICT` | `false` | Refuse to start when security warnings exist |
-| `BRIDGE_OAUTH_SETUP_SECRET` | unset | Protect dynamic client registration |
+| `BRIDGE_OAUTH_SETUP_SECRET` | unset | Protect dynamic client registration. Required when `BRIDGE_PUBLIC_URL` is not local: the HTTP server refuses to start without it |
 | `BRIDGE_ALLOW_HIGH_RISK_HTTP` | `false` | Allow `git.push` / `command.run` over HTTP |
 | `BRIDGE_ENABLE_COMMAND_RUN` | `false` | Enable `command.run` |
 | `BRIDGE_MAX_COMMAND_OUTPUT_BYTES` | `50000` | Raw command output cap |
